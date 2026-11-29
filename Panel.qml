@@ -39,7 +39,7 @@ Panel {
   // when it's older than 5 minutes or empty, so the popup is instant with the last known entries.
   property double loadedAt: 0
   function open() {
-    root.controller.show(); search.text = ""; cursor = 0
+    root.controller.show(); search.text = ""; cursor = 0; idleCheck.running = true
     if (hostWidget && hostWidget.vaultLocked) lockedNow()
     else if (!entries.length || Date.now() - loadedAt > 300000) refresh()
   }
@@ -60,6 +60,8 @@ Panel {
   function openApp() { close(); if (bar) bar.run(shq(binDir + "dashlane-app")) }
   function finishSetup() { close(); if (bar) bar.run("omarchy-launch-floating-terminal-with-presentation " + shq(pluginDir + "install.sh")) }
   readonly property bool setupDone: dcliCheck.exitCode === 0
+  // Without hypridle the vault never locks with the screen; `omarchy plugin update` does not install it.
+  Process { id: idleCheck; property int exitCode: 0; command: ["sh", "-c", "command -v hypridle"]; running: true; onExited: function (c) { exitCode = c } }
   Process { id: dcliCheck; property int exitCode: 0; command: ["sh", "-c", "command -v dcli || test -x \"$HOME/.local/bin/dcli\""]; running: true; onExited: function (c) { exitCode = c } }
   function showToast(m) { toast = m; toastTimer.restart() }
 
@@ -151,6 +153,8 @@ Panel {
         }
       }
 
+      Text { visible: root.setupDone && idleCheck.exitCode !== 0; width: parent.width; wrapMode: Text.Wrap; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
+        text: "Vault won't lock with the screen. Install hypridle: sudo pacman -S hypridle" }
       Text { visible: !!root.unlockError; text: root.unlockError; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
       Button { visible: root.locked && !root.setupDone; text: "Finish setup"; onClicked: root.finishSetup() }
 
