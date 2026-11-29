@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+
+### Features
+
+* **bar:** warn in the popup when hypridle is missing ([#13](https://github.com/TobeyTG/dashlane-omarchy/issues/13)) ([6f38eca](https://github.com/TobeyTG/dashlane-omarchy/commit/6f38eca72370ada69e68a5a6c2b6c1a5951602e2))
+* **icon:** launcher icon in the theme's colors and icon set ([#11](https://github.com/TobeyTG/dashlane-omarchy/issues/11)) ([eb4b2c1](https://github.com/TobeyTG/dashlane-omarchy/commit/eb4b2c12039c62cfe35db2ce1cf1daabb61a7aaa))
+* **lock:** lock the vault with the screen, unlock in the app ([#8](https://github.com/TobeyTG/dashlane-omarchy/issues/8)) ([c9cce27](https://github.com/TobeyTG/dashlane-omarchy/commit/c9cce2736b4301dbe3bc7a55b4b92c1b944b880f))
+* **menu:** option to turn off the Passwords submenu ([#7](https://github.com/TobeyTG/dashlane-omarchy/issues/7)) ([0cd0d5b](https://github.com/TobeyTG/dashlane-omarchy/commit/0cd0d5bee9590f2d6940909dfdb9076847ef1fe0))
+* **ui:** row actions on hover, key icon, leaner details pane ([#9](https://github.com/TobeyTG/dashlane-omarchy/issues/9)) ([e60a47f](https://github.com/TobeyTG/dashlane-omarchy/commit/e60a47f92c3c1fda0614a8c773a4ef9e0d4e49b8))
+
+
+### Bug Fixes
+
+* **install:** accept identical files left by another clone ([#6](https://github.com/TobeyTG/dashlane-omarchy/issues/6)) ([c8adbcc](https://github.com/TobeyTG/dashlane-omarchy/commit/c8adbcc2969860f48b9192ad31b06478842b947f))
+
 ## [0.2.0](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.1.2...v0.2.0) (2026-09-09)
 
 
