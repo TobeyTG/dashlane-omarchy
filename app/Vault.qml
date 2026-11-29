@@ -22,11 +22,14 @@ Singleton {
   // Written by dashlane-lock-watch: known locked → show the password field at once; the probe still runs.
   FileView { id: stateFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dashlane-vault-state"; blockLoading: true; printErrors: false }
   Component.onCompleted: { if (stateFile.text().trim() === "locked") { root.locked = true; root.status = "" }; loader.running = true }
+  property int lockGen: 0   // bumped on lock; a list load that started before it is dropped
   Process {
     id: loader
+    property int gen: 0
     command: ["dashlane-list"]
-    stdout: StdioCollector { onStreamFinished: root.parse(text) }
-    onExited: function (code) { root.locked = code !== 0; if (code === 0) root.loggingIn = false; else root.status = "" }
+    onStarted: gen = root.lockGen
+    stdout: StdioCollector { onStreamFinished: if (loader.gen === root.lockGen) root.parse(text) }
+    onExited: function (code) { if (loader.gen !== root.lockGen) return; root.locked = code !== 0; if (code === 0) root.loggingIn = false; else root.status = "" }
   }
   function parse(t) {
     try {
@@ -115,7 +118,7 @@ Singleton {
   Process { id: copier; property string what; property var entry: ({})
     stdout: StdioCollector {}
     onExited: function (code) { if (code === 3) root.lockedNow(); else root.toast(code === 0 ? "Copied " + copier.what + " · " + root.host(copier.entry) : "Copy failed") } }
-  function lockedNow() { root.closeSidebar(); root.entries = []; root.locked = true }
+  function lockedNow() { root.lockGen++; root.closeSidebar(); root.entries = []; root.locked = true }
   function copy(entry, field) {
     if (!entry) return
     if (copier.running) { root.toast("Still copying…"); return }

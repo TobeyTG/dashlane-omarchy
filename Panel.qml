@@ -47,7 +47,7 @@ Panel {
   function close() { root.controller.hide() }
   function toggle() { root.opened ? close() : open() }
   property int lockGen: 0   // bumped on lock; a list load from before it is dropped
-  function refresh() { loader.gen = lockGen; loader.running = false; loader.running = true }
+  function refresh() { loader.running = false; loader.running = true }
   function host(e) { return ((e && e.url) || "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0] }
   function name(e) { return (e && (e.title || host(e))) || "untitled" }
   function current() { return filtered[Math.max(0, Math.min(cursor, filtered.length - 1))] || null }
@@ -76,6 +76,7 @@ Panel {
       else root.unlockError = "Wrong password" } }
 
   Process { id: loader; property int gen: 0; command: [root.binDir + "dashlane-list"]
+    onStarted: gen = root.lockGen   // per process: a replacement starts only after the old one exits
     stdout: StdioCollector { onStreamFinished: { if (loader.gen !== root.lockGen) return; try { var arr = JSON.parse(text); if (!Array.isArray(arr)) throw new Error("not an array")
       root.entries = arr.filter(function (e) { return e && typeof e === "object" && typeof e.id === "string" }).slice(0, 5000).sort(function (a, b) { return root.name(a).toLowerCase() < root.name(b).toLowerCase() ? -1 : 1 }); root.loadedAt = Date.now() } catch (e) {} } }
     onExited: function (code) { if (loader.gen !== root.lockGen) return; root.locked = code !== 0; if (code !== 0) root.entries = [] } }
