@@ -18,9 +18,11 @@ fi
 # --- scripts, launcher, plugin --------------------------------------------------------------
 # Never replace a path we don't already own: a name collision is refused, not clobbered, so
 # uninstall can safely remove exactly what we created (and nothing a user or other tool put there).
+# A byte-identical file counts as ours too (e.g. a link left by running install.sh from another clone).
 link() {
   local src=$1 dst=$2
-  if [[ -e $dst || -L $dst ]] && [[ $(readlink -f "$dst" 2>/dev/null || true) != "$(readlink -f "$src")" ]]; then
+  if [[ -e $dst || -L $dst ]] && [[ $(readlink -f "$dst" 2>/dev/null || true) != "$(readlink -f "$src")" ]] \
+     && ! { [[ -f $src && -f $dst ]] && cmp -s "$src" "$dst"; }; then
     echo "refusing to replace $dst — it is not ours; remove or rename it and re-run" >&2; exit 1
   fi
   ln -sfn "$src" "$dst"
