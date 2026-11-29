@@ -67,6 +67,10 @@ rm -f "$big"; echo "list bounds vault data ok"
   [[ $(readlink "$d/b") == "$d/other" ]] || { echo "FAIL: foreign link touched"; exit 1; }
   mkdir "$d/dir"; ln -s "$d/other" "$d/c"
   ( link "$d/dir" "$d/c" ) 2>/dev/null && { echo "FAIL: dir src replaced foreign link"; exit 1; }
+  mkfifo "$d/fifo"
+  rc=0; timeout 5 bash -c "$(declare -f link); link '$d/src' '$d/fifo'" 2>/dev/null || rc=$?
+  [[ $rc == 1 ]] || { echo "FAIL: fifo not refused at once (exit $rc)"; exit 1; }
+  [[ -p $d/fifo ]] || { echo "FAIL: fifo touched"; exit 1; }
   true
 )
 echo "install link() ownership ok"

@@ -22,7 +22,7 @@ fi
 link() {
   local src=$1 dst=$2
   if [[ -e $dst || -L $dst ]] && [[ $(readlink -f "$dst" 2>/dev/null || true) != "$(readlink -f "$src")" ]] \
-     && ! { [[ -f $src ]] && cmp -s "$src" "$dst"; }; then
+     && ! { [[ -f $src && -f $dst ]] && cmp -s "$src" "$dst"; }; then
     echo "refusing to replace $dst — it is not ours; remove or rename it and re-run" >&2; exit 1
   fi
   ln -sfn "$src" "$dst"
