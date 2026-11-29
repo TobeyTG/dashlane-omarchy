@@ -82,14 +82,15 @@ Singleton {
   function closeSidebar() { root.sidebarOpen = false; root.clearSecrets() }
 
   // Two processes so a slow/looping OTP refresh can never block a password/note reveal.
-  Process { id: fielder; property string which; property string forId: ""
+  Process { id: fielder; property string which; property string forId: ""; property int gen: 0; onStarted: gen = root.lockGen
     stdout: StdioCollector { onStreamFinished: {
       var t = text.replace(/\n$/, "")
-      if (!root.selected || fielder.forId !== root.selected.id) return   // selection moved on; drop it
+      if (fielder.gen !== root.lockGen || !root.selected || fielder.forId !== root.selected.id) return   // locked or selection moved on: drop it
       if (fielder.which === "password") { root.shownPassword = t; pwTimer.restart() }
       else if (fielder.which === "note") { root.noteText = t; noteTimer.restart() }
     } } }
-  Process { id: otpFetcher; stdout: StdioCollector { onStreamFinished: root.otpCode = text.replace(/\n$/, "") } }
+  Process { id: otpFetcher; property int gen: 0; onStarted: gen = root.lockGen
+    stdout: StdioCollector { onStreamFinished: if (otpFetcher.gen === root.lockGen) root.otpCode = text.replace(/\n$/, "") } }
   function fetch(which) {
     if (!root.selected) return
     if (which === "otp") { if (!otpFetcher.running) { otpFetcher.command = ["dashlane-field", root.selected.id, "otp"]; otpFetcher.running = true } return }
