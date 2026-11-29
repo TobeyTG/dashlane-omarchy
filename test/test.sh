@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$PWD/bin:$PWD/test/fake:$PATH"
+export DASHLANE_SHELL_JSON=/dev/null   # never read the dev machine's own shell.json
 tmp=$(mktemp); printf '{\n  "personal": {"icon":"","label":"Personal"}\n}\n' > "$tmp"
 DASHLANE_MENU_FILE=$tmp dashlane-menu-sync test/vault.json >/dev/null
 DASHLANE_MENU_FILE=$tmp dashlane-menu-sync test/vault.json >/dev/null   # idempotent
@@ -17,6 +18,12 @@ perl -0pe 's/^\s*\/\/[^\n]*(\n|$)//gm; s/,(\s*[}\]])/$1/g' "$tmp" | jq . >/dev/n
 # ...both when user entries follow the block (above) and on a fresh file where "}" follows it directly
 fresh=$(mktemp); printf '{\n}\n' > "$fresh"; DASHLANE_MENU_FILE=$fresh dashlane-menu-sync test/vault.json >/dev/null
 perl -0pe 's/^\s*\/\/[^\n]*(\n|$)//gm; s/,(\s*[}\]])/$1/g' "$fresh" | jq . >/dev/null || { echo "FAIL: fresh menu does not parse like Omarchy"; exit 1; }; rm "$fresh"
+# menu=false in shell.json: the submenu is removed, user entries stay, dcli is never called
+off=$(mktemp); echo '{"bar":{"left":[{"id":"tobeytg.dashlane","menu":false}]}}' > "$off"
+DASHLANE_SHELL_JSON=$off DASHLANE_MENU_FILE=$tmp DCLI_LOCKED=1 dashlane-menu-sync >/dev/null
+! grep -q 'dashlane' "$tmp" || { echo "FAIL: menu=false left the Passwords submenu"; exit 1; }
+grep -q '"personal"' "$tmp" || { echo "FAIL: menu=false dropped user entries"; exit 1; }
+rm "$off"
 rm "$tmp"; echo "menu-sync ok"
 
 # malformed ids never reach a shell action string
