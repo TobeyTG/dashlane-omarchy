@@ -54,6 +54,11 @@ rm -f "$bad" "$tmp2" "$tmp2.err"; echo "malformed ids filtered ok"
 )
 echo "lock watcher ok"
 
+# icon templates use only Omarchy's icon colour roles (an unknown {{ key }} renders as nothing)
+bad=$(grep -ohE '\{\{ [a-z_]+ \}\}' assets/icons/*/*.svg.tpl | grep -vE '\{\{ icon_(main|main_end|shadow|paper|edge|body|mark|ink) \}\}' || true)
+[[ -z $bad ]] || { echo "FAIL: unknown icon colour roles: $bad"; exit 1; }
+echo "icon templates ok"
+
 # locked vault: every entry point must fail cleanly, never hang, never fall through
 DCLI_LOCKED=1 timeout 5 dashlane-list >/dev/null 2>&1 && { echo "FAIL: list succeeded while locked"; exit 1; }
 DCLI_LOCKED=1 timeout 5 dashlane-field aaa password >/dev/null 2>&1 && { echo "FAIL: field succeeded while locked"; exit 1; }

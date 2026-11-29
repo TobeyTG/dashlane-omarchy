@@ -34,7 +34,7 @@ omarchy plugin add https://github.com/TobeyTG/dashlane-omarchy --enable
 
 Click the 🔒 in the bar → **Finish setup** → **Open app** → **Log in with dcli**. That's it.
 
-☝️ *Finish setup* runs `install.sh`: it downloads the pinned `dcli` release (sha256-checked), generates the menu and adds the launcher entry. You can also run it yourself after `git clone`.
+☝️ *Finish setup* runs `install.sh`: it downloads the pinned `dcli` release (sha256-checked), generates the menu and adds the launcher entry, whose icon follows your Omarchy theme and icon set. You can also run it yourself after `git clone`.
 
 ☝️ The first login happens in a terminal running the official `dcli sync` — email, master password, device code. After that, unlocking (e.g. after the screen locked) is a master-password field in the app; accounts that need a 2FA code at every login keep using the terminal.
 
