@@ -68,6 +68,7 @@ Widget options in `~/.config/omarchy/shell.json`:
 
 ```bash
 omarchy bar set tobeytg.dashlane closeDelay 0 --json # ms the popup lingers after copy (default 600)
+omarchy bar set tobeytg.dashlane menu false --json && dashlane-menu-sync   # no Passwords submenu in the Omarchy menu (default true)
 ```
 
 ## Security

@@ -2,10 +2,20 @@
 # Regenerate the "Passwords" submenu in ~/.config/omarchy/extensions/omarchy-menu.jsonc
 # from the Dashlane vault. Only titles/logins are written — never secrets.
 # Usage: dashlane-menu-sync [vault.json]   (file arg = offline/test input)
+# Off with: omarchy bar set tobeytg.dashlane menu false --json  — then this only removes the submenu.
 set -euo pipefail
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli
 menu=${DASHLANE_MENU_FILE:-$HOME/.config/omarchy/extensions/omarchy-menu.jsonc}
 src=${1:-}
+start='  // >>> dashlane-omarchy (generated, do not edit)'
+end='  // <<< dashlane-omarchy'
+drop_block() { awk -v s="$start" -v e="$end" '$0==s{skip=1} !skip{print} $0==e{skip=0}' "$menu"; }
+
+shell=${DASHLANE_SHELL_JSON:-$HOME/.config/omarchy/shell.json}
+if [[ $(jq -r '[.. | objects | select(.id? == "tobeytg.dashlane") | .menu] | if any(. == false) then "off" else "on" end' "$shell" 2>/dev/null) == off ]]; then
+  if [[ -f $menu ]]; then tmp=$(mktemp); drop_block > "$tmp"; mv "$tmp" "$menu"; fi
+  echo "Passwords menu off (shell.json: tobeytg.dashlane menu=false)"; exit 0
+fi
 
 # metadata comes bounded and schema-checked from dashlane-list (file arg = offline/test input)
 if [[ -n $src ]]; then json=$(DASHLANE_JSON=$src dashlane-list); else json=$(dashlane-list); fi   # metadata only — secrets never enter this script
@@ -23,8 +33,6 @@ block=$(jq -r '
   (if $c.hasOtp then "  \"passwords.\(.key).otp\": {\"icon\":\"󰦝\",\"label\":\"Copy OTP\",\"action\":\"dashlane-copy \($c.id) otp\"}," else "" end)
 ' <<<"$json")
 
-start='  // >>> dashlane-omarchy (generated, do not edit)'
-end='  // <<< dashlane-omarchy'
 genf=$(mktemp)
 {
   echo "$start"
@@ -39,7 +47,7 @@ mkdir -p "$(dirname "$menu")"
 [[ -f $menu ]] || printf '{\n}\n' > "$menu"
 # drop old block, then insert new one right after the opening brace
 tmp=$(mktemp)
-awk -v s="$start" -v e="$end" '$0==s{skip=1} !skip{print} $0==e{skip=0}' "$menu" | sed "0,/^{/{/^{/r $genf
+drop_block | sed "0,/^{/{/^{/r $genf
 }" > "$tmp"
 mv "$tmp" "$menu"; rm "$genf"
 echo "wrote $(grep -c '"passwords\.[0-9]*":' "$menu") entries to $menu"
