@@ -55,6 +55,22 @@ big=$(mktemp); jq --arg t "$(printf 'x%.0s' $(seq 1 900))" 'map(.title = $t)' te
 DASHLANE_MAX_BYTES=10 DASHLANE_JSON=$big dashlane-list >/dev/null 2>&1 && { echo "FAIL: byte cap not enforced"; exit 1; }
 rm -f "$big"; echo "list bounds vault data ok"
 
+# install.sh link(): replaces our own / identical files, refuses anything else
+(
+  eval "$(sed -n '/^link() {/,/^}/p' install.sh)"
+  d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+  echo ours > "$d/src"; echo ours > "$d/clone"; echo theirs > "$d/other"
+  ln -s "$d/clone" "$d/a"                                              # identical, other clone → replaced
+  ( link "$d/src" "$d/a" ) 2>/dev/null && [[ $(readlink "$d/a") == "$d/src" ]] || { echo "FAIL: identical link not replaced"; exit 1; }
+  ln -s "$d/other" "$d/b"
+  ( link "$d/src" "$d/b" ) 2>/dev/null && { echo "FAIL: foreign link replaced"; exit 1; }
+  [[ $(readlink "$d/b") == "$d/other" ]] || { echo "FAIL: foreign link touched"; exit 1; }
+  mkdir "$d/dir"; ln -s "$d/other" "$d/c"
+  ( link "$d/dir" "$d/c" ) 2>/dev/null && { echo "FAIL: dir src replaced foreign link"; exit 1; }
+  true
+)
+echo "install link() ownership ok"
+
 # dashlane-copy: secret reaches the clipboard, never appears in any process argv
 if [[ -z ${WAYLAND_DISPLAY:-} && -n ${CI:-} ]]; then echo "FAIL: CI has no Wayland display — clipboard/argv tests would be skipped"; exit 1; fi
 [[ -n ${WAYLAND_DISPLAY:-} ]] || echo "SKIPPED clipboard/argv tests (no WAYLAND_DISPLAY)"
