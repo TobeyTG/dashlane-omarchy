@@ -20,7 +20,10 @@ Singleton {
   readonly property var filtered: entries.filter(function (e) { return matches(e, query) })
 
   // Written by dashlane-lock-watch: known locked → show the password field at once; the probe still runs.
-  FileView { id: stateFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dashlane-vault-state"; blockLoading: true; printErrors: false }
+  // Watched for the whole session: a lock while a secret is revealed drops it at once.
+  FileView { id: stateFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dashlane-vault-state"; blockLoading: true; printErrors: false
+    watchChanges: true; onFileChanged: reload()
+    onLoaded: if (text().trim() === "locked" && !root.locked) root.lockedNow() }
   Component.onCompleted: { if (stateFile.text().trim() === "locked") { root.locked = true; root.status = "" }; loader.running = true }
   property int lockGen: 0   // bumped on lock; a list load that started before it is dropped
   Process {
