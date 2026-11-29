@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a reproducible problem with Dashlane for Omarchy
+title: "fix: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do not include passwords, OTP secrets, vault data, or other sensitive information.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+      placeholder: Tell us what you observed and what should have happened.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+        3. …
+    validations:
+      required: true
+
+  - type: input
+    id: omarchy-version
+    attributes:
+      label: Omarchy version
+      description: Paste the output of `omarchy version`.
+      placeholder: 4.x.x
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Find this in `manifest.json` or on the GitHub release page.
+      placeholder: 0.x.x
+    validations:
+      required: true
+
+  - type: input
+    id: dcli-version
+    attributes:
+      label: dcli version
+      description: Paste the output of `dcli --version`.
+      placeholder: 6.xxxx.x
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Relevant logs or diagnostics
+      description: Redact all secrets and personal vault information before posting.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues for duplicates.
+          required: true
+        - label: I removed passwords, OTP secrets, vault data, and other sensitive information.
+          required: true
+        - label: This is not a security vulnerability; those are reported privately through the Security tab.
+          required: true
