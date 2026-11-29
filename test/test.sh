@@ -35,11 +35,43 @@ grep -q "rm -rf" "$tmp2" && { echo "FAIL: malformed id reached the menu"; exit 1
 [[ $(grep -c '"passwords\.[0-9]*":' "$tmp2") == 3 ]] || { echo "FAIL: good entries dropped with the bad one"; exit 1; }
 rm -f "$bad" "$tmp2" "$tmp2.err"; echo "malformed ids filtered ok"
 
+# dashlane-lock-watch: a session lock (via hypridle's on_lock_cmd) locks the vault and flips the icon at once
+# shellcheck disable=SC2030  # each block sets its own env in a subshell on purpose
+(
+  d=$(mktemp -d); export XDG_RUNTIME_DIR=$d FAKE_LOCKED=$d/state FAKE_VAULT=$d/vault DCLI_LOG=$d/dcli.log DASHLANE_STATE_POLL=60
+  echo false > "$FAKE_LOCKED"; : > "$DCLI_LOG"
+  PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!
+  trap 'kill $w 2>/dev/null || true; rm -rf "$d"' EXIT
+  sleep 1.5; ! grep -q '^lock$' "$DCLI_LOG" || { echo "FAIL: vault locked while screen unlocked"; exit 1; }
+  [[ $(cat "$d/out") == unlocked ]] || { echo "FAIL: bar icon not told the vault is unlocked"; exit 1; }
+  [[ $(cat "$d/dashlane-vault-state") == unlocked ]] || { echo "FAIL: app state file not written"; exit 1; }
+  echo true > "$FAKE_LOCKED"; sleep 2.5
+  [[ $(grep -c '^lock$' "$DCLI_LOG") == 1 ]] || { echo "FAIL: session lock did not lock the vault"; exit 1; }
+  [[ $(tail -1 "$d/out") == locked ]] || { echo "FAIL: icon not told at once that the vault locked"; exit 1; }
+  kill $w; wait $w 2>/dev/null || true; sleep 0.3
+  ! kill -0 "$(cat "$d/fake-hypridle.pid")" 2>/dev/null || { echo "FAIL: hypridle left running after the watcher stopped"; exit 1; }
+  [[ ! -e $d/dashlane-vault-state ]] || { echo "FAIL: stale state file left after the watcher stopped"; exit 1; }
+)
+echo "lock watcher ok"
+
 # locked vault: every entry point must fail cleanly, never hang, never fall through
 DCLI_LOCKED=1 timeout 5 dashlane-list >/dev/null 2>&1 && { echo "FAIL: list succeeded while locked"; exit 1; }
 DCLI_LOCKED=1 timeout 5 dashlane-field aaa password >/dev/null 2>&1 && { echo "FAIL: field succeeded while locked"; exit 1; }
 DCLI_LOCKED=1 timeout 5 dashlane-menu-sync >/dev/null 2>&1 && { echo "FAIL: menu-sync succeeded while locked"; exit 1; }
 echo "locked-vault paths fail cleanly"
+
+# dashlane-unlock: master password from stdin unlocks; wrong/empty fails; never in dcli's argv
+# shellcheck disable=SC2031
+(
+  log=$(mktemp); export DCLI_LOCKED=1 DCLI_LOG=$log
+  printf 'right-pw' | dashlane-unlock || { echo "FAIL: right password did not unlock"; exit 1; }
+  printf 'right-pw\n' | dashlane-unlock || { echo "FAIL: password with newline did not unlock"; exit 1; }
+  printf 'wrong' | dashlane-unlock && { echo "FAIL: wrong password unlocked"; exit 1; }
+  dashlane-unlock </dev/null && { echo "FAIL: empty password unlocked"; exit 1; }
+  ! grep -q 'right-pw' "$log" || { echo "FAIL: master password in dcli argv"; exit 1; }
+  rm -f "$log"
+)
+echo "unlock ok"
 
 # dashlane-list (via fake dcli) must not expose password/otpSecret
 out=$(dashlane-list)
@@ -79,18 +111,13 @@ echo "install link() ownership ok"
 if [[ -z ${WAYLAND_DISPLAY:-} && -n ${CI:-} ]]; then echo "FAIL: CI has no Wayland display — clipboard/argv tests would be skipped"; exit 1; fi
 [[ -n ${WAYLAND_DISPLAY:-} ]] || echo "SKIPPED clipboard/argv tests (no WAYLAND_DISPLAY)"
 if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
-  # locked: copy must give up within the deadline, with a clear message, and leave the clipboard alone
-  wl-copy --clear; start=$SECONDS
-  PATH="$PWD/test/fake/nolauncher:$PATH" DCLI_LOCKED=1 timeout 60 dashlane-copy --quiet aaa password >/dev/null 2>&1 && { echo "FAIL: locked copy succeeded"; exit 1; }
-  (( SECONDS - start < 30 )) || { echo "FAIL: locked copy took too long"; exit 1; }
+  # locked: copy exits 3 at once (the UI then shows its password field), no terminal, clipboard untouched
+  wl-copy --clear; start=$SECONDS; rc=0
+  DCLI_LOCKED=1 timeout 60 dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?
+  [[ $rc == 3 ]] || { echo "FAIL: locked copy exited $rc, not 3"; exit 1; }
+  (( SECONDS - start < 10 )) || { echo "FAIL: locked copy took too long"; exit 1; }
   [[ -z "$(wl-paste -n 2>/dev/null || true)" ]] || { echo "FAIL: locked copy touched the clipboard"; exit 1; }
-  echo "locked copy fails fast, clipboard untouched"
-  # login window opened but never completes: give up at DASHLANE_LOGIN_TIMEOUT, not later
-  start=$SECONDS
-  PATH="$PWD/test/fake/hanginglogin:$PATH" DASHLANE_LOGIN_TIMEOUT=2 DCLI_LOCKED=1 timeout 60 dashlane-copy --quiet aaa password >/dev/null 2>&1 && { echo "FAIL: hanging login copy succeeded"; exit 1; }
-  (( SECONDS - start < 20 )) || { echo "FAIL: hanging login not bounded ($((SECONDS-start))s)"; exit 1; }
-  pgrep -x dcli -a 2>/dev/null | awk '/ sync$/{print $1}' | xargs -r kill 2>/dev/null || true   # stop the fake login
-  echo "hanging login bounded by DASHLANE_LOGIN_TIMEOUT"
+  echo "locked copy exits 3, clipboard untouched"
   dashlane-copy aaa password >/dev/null 2>&1 &
   sleep 0.5
   anc=""; a=$$; while [[ $a -gt 1 ]]; do anc+="$a "; a=$(awk '{print $4}' "/proc/$a/stat"); done   # skip our own shell ancestry

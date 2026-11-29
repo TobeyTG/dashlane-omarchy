@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# keeps the lock tests from closing a real Dashlane app on the dev machine
+exit 0

@@ -19,12 +19,20 @@ Singleton {
   property bool loggingIn: false
   readonly property var filtered: entries.filter(function (e) { return matches(e, query) })
 
+  // Written by dashlane-lock-watch: known locked → show the password field at once; the probe still runs.
+  // Watched for the whole session: a lock while a secret is revealed drops it at once.
+  FileView { id: stateFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dashlane-vault-state"; blockLoading: true; printErrors: false
+    watchChanges: true; onFileChanged: reload()
+    onLoaded: if (text().trim() === "locked" && !root.locked) root.lockedNow() }
+  Component.onCompleted: { if (stateFile.text().trim() === "locked") { root.locked = true; root.status = "" }; loader.running = true }
+  property int lockGen: 0   // bumped on lock; a list load that started before it is dropped
   Process {
     id: loader
+    property int gen: 0
     command: ["dashlane-list"]
-    running: true
-    stdout: StdioCollector { onStreamFinished: root.parse(text) }
-    onExited: function (code) { root.locked = code !== 0; if (code === 0) root.loggingIn = false; else root.status = "" }
+    onStarted: gen = root.lockGen
+    stdout: StdioCollector { onStreamFinished: if (loader.gen === root.lockGen) root.parse(text) }
+    onExited: function (code) { if (loader.gen !== root.lockGen) return; root.locked = code !== 0; if (code === 0) root.loggingIn = false; else root.status = "" }
   }
   function parse(t) {
     try {
@@ -46,6 +54,17 @@ Singleton {
   // poll dcli every 3s while locked until the vault opens.
   Process { id: login; command: ["omarchy-launch-floating-terminal-with-presentation", "dcli sync"]; onStarted: root.loggingIn = true }
   function startLogin() { login.running = true }
+
+  // The master password goes to dashlane-unlock once, over stdin.
+  property bool unlocking: unlocker.running
+  property string unlockError: ""
+  property string pendingPassword: ""
+  Process { id: unlocker; command: ["dashlane-unlock"]; stdinEnabled: true
+    onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
+    onExited: function (code) { stdinEnabled = true
+      if (code === 0) { root.unlockError = ""; root.reload() }
+      else root.unlockError = "Wrong password" } }
+  function unlock(pw) { if (!pw || unlocker.running) return; root.unlockError = ""; root.pendingPassword = pw; unlocker.running = true }
   // probe: re-run the loader without touching locked/status, so the locked view doesn't flicker
   Timer { running: root.locked && root.loggingIn; interval: 3000; repeat: true; onTriggered: { loader.running = false; loader.running = true } }
 
@@ -63,14 +82,15 @@ Singleton {
   function closeSidebar() { root.sidebarOpen = false; root.clearSecrets() }
 
   // Two processes so a slow/looping OTP refresh can never block a password/note reveal.
-  Process { id: fielder; property string which; property string forId: ""
+  Process { id: fielder; property string which; property string forId: ""; property int gen: 0; onStarted: gen = root.lockGen
     stdout: StdioCollector { onStreamFinished: {
       var t = text.replace(/\n$/, "")
-      if (!root.selected || fielder.forId !== root.selected.id) return   // selection moved on; drop it
+      if (fielder.gen !== root.lockGen || !root.selected || fielder.forId !== root.selected.id) return   // locked or selection moved on: drop it
       if (fielder.which === "password") { root.shownPassword = t; pwTimer.restart() }
       else if (fielder.which === "note") { root.noteText = t; noteTimer.restart() }
     } } }
-  Process { id: otpFetcher; stdout: StdioCollector { onStreamFinished: root.otpCode = text.replace(/\n$/, "") } }
+  Process { id: otpFetcher; property int gen: 0; onStarted: gen = root.lockGen
+    stdout: StdioCollector { onStreamFinished: if (otpFetcher.gen === root.lockGen) root.otpCode = text.replace(/\n$/, "") } }
   function fetch(which) {
     if (!root.selected) return
     if (which === "otp") { if (!otpFetcher.running) { otpFetcher.command = ["dashlane-field", root.selected.id, "otp"]; otpFetcher.running = true } return }
@@ -101,7 +121,8 @@ Singleton {
   signal toast(string message)
   Process { id: copier; property string what; property var entry: ({})
     stdout: StdioCollector {}
-    onExited: function (code) { root.toast(code === 0 ? "Copied " + copier.what + " · " + root.host(copier.entry) : "Copy failed — vault locked?") } }
+    onExited: function (code) { if (code === 3) root.lockedNow(); else root.toast(code === 0 ? "Copied " + copier.what + " · " + root.host(copier.entry) : "Copy failed") } }
+  function lockedNow() { root.lockGen++; root.closeSidebar(); root.entries = []; root.locked = true }
   function copy(entry, field) {
     if (!entry) return
     if (copier.running) { root.toast("Still copying…"); return }

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Master password on stdin → DASHLANE_MASTER_PASSWORD for one dcli call (dcli's supported input;
+# never argv, never disk). Non-zero exit: wrong password, or the account needs 2FA at login.
+export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli
+IFS= read -r -n 1024 pw || [[ -n $pw ]] || exit 1
+DASHLANE_MASTER_PASSWORD=$pw timeout 30 dcli p -o json </dev/null >/dev/null 2>&1 || exit
+pkill -USR1 -f 'bin/dashlane-lock-watch$' 2>/dev/null || true   # bar icon + popup learn it now, not in 30s

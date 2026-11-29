@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Io
 import qs.Commons
 import qs.Ui
 
@@ -21,6 +22,12 @@ BarWidget {
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
 
+  // Locks the vault with the screen; its "locked"/"unlocked" lines drive the icon.
+  property bool vaultLocked: true
+  Process { running: true
+    command: [decodeURIComponent(Qt.resolvedUrl("bin/dashlane-lock-watch").toString().replace(/^file:\/\//, ""))]
+    stdout: SplitParser { onRead: function (line) { root.vaultLocked = line !== "unlocked" } } }
+
   Loader { id: panelLoader; active: true; source: Qt.resolvedUrl("Panel.qml"); visible: false
     onLoaded: { root.injectPanel(); Qt.callLater(root.injectPanel) } }
 
@@ -28,10 +35,10 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "󰌾"
+    text: root.vaultLocked ? "󰌾" : "󰌿"
     slotSize: Style.bar.statusSlot
     fontSize: Style.font.caption
-    tooltipText: "Dashlane"
+    tooltipText: root.vaultLocked ? "Vault locked" : "Vault unlocked"
     onPressed: function (b) {
       if (!panelLoader.item) return
       if (b === Qt.MiddleButton) panelLoader.item.openApp()

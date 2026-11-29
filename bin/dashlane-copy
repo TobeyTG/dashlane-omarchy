@@ -5,8 +5,8 @@
 # One dcli call on the happy path (dcli costs ~0.6s per invocation). Security: the secret only
 # ever travels through pipes (never argv, never disk), but it does live in this shell's memory and
 # in the detached helper that clears the clipboard after 30s. --sensitive keeps it out of clipboard
-# history (Omarchy honours the hint). If the vault is locked, opens a terminal
-# with the official CLI login (dcli sync) and retries.
+# history (Omarchy honours the hint). Vault locked → exit 3; the app and popup then show their
+# password field, and without --quiet (menu, CLI) the app opens to unlock.
 set -euo pipefail
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli; callers (shell, hypridle) may lack it
 [[ $# -ge 1 ]] || { echo "usage: dashlane-copy [--quiet] <id> [password|login|email|otp] [label] | --stdin <field> [label]" >&2; exit 2; }
@@ -22,16 +22,9 @@ get() {  # login falls back to email (dcli errors if the entry has only one of t
     timeout 20 dcli p "id=$id" -f "$f" -o console </dev/null 2>/dev/null && return; done; return 1
 }
 if ! secret=$(get); then
-  if ! timeout 20 dcli p "id=$id" -o json </dev/null >/dev/null 2>&1; then   # locked → login, retry
-    notify "Dashlane" "Vault locked — log in with the official Dashlane CLI in the terminal"
-    omarchy-launch-floating-terminal-with-presentation "dcli sync" || true
-    # The launcher detaches, so wait for a `dcli sync` process to appear and finish — bounded.
-    # Login needs email + master password + a device code that Dashlane e-mails; slow mail is
-    # common, hence 5 minutes. DASHLANE_LOGIN_TIMEOUT (seconds) overrides it (tests use 2).
-    login_running() { pgrep -x dcli -a 2>/dev/null | grep -qE '(^|[[:space:]])dcli[[:space:]]+sync([[:space:]]|$)'; }
-    for _ in $(seq 1 20); do login_running && break; sleep 0.5; done
-    for _ in $(seq 1 "${DASHLANE_LOGIN_TIMEOUT:-300}"); do login_running || break; sleep 1; done
-    secret=$(get) || { notify "Dashlane" "Login did not complete — vault still locked"; exit 1; }
+  if ! timeout 20 dcli p "id=$id" -o json </dev/null >/dev/null 2>&1; then   # locked
+    [[ -n $quiet ]] || { notify "Dashlane" "Vault locked"; setsid "$(dirname "$(readlink -f "$0")")/dashlane-app" >/dev/null 2>&1 & }
+    exit 3
   else
     notify-send -a Dashlane -u critical "Dashlane" "No $field on this entry" 2>/dev/null; exit 1
   fi
