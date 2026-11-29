@@ -125,5 +125,4 @@ Singleton {
     var hay = [e.title, e.url, e.login, e.email].join(" ").toLowerCase()
     return q.toLowerCase().split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0 })
   }
-  function fmtDate(v) { var n = Number(v); return n ? new Date(n * 1000).toLocaleString(Qt.locale(), "d MMM yyyy HH:mm") : "—" }
 }

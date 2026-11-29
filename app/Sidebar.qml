@@ -35,20 +35,11 @@ Rectangle {
             Behavior on width { NumberAnimation { duration: 900 } } } }
       }
       Field { label: "Note"; visible: !!root.e.hasNote; value: Vault.noteText || (Vault.fetching ? "fetching…" : ""); secret: true; shown: !!Vault.noteText || Vault.fetching; hasToggle: true; onToggle: Vault.toggleNote() }
-      Rectangle { Layout.fillWidth: true; height: 1; color: Theme.bg3 }
-
-      Field { label: "Category"; value: root.e.category || ""; visible: !!root.e.category }
-      RowLayout { Layout.fillWidth: true; spacing: 12
-        Field { label: "Modified"; value: Vault.fmtDate(root.e.modificationDatetime) }
-        Field { label: "Last used"; value: Vault.fmtDate(root.e.lastUse) } }
-      RowLayout { Layout.fillWidth: true; spacing: 12
-        Field { label: "Uses"; value: String(root.e.numberUse || 0) }
-        ColumnLayout { spacing: 4; Layout.fillWidth: true
-          Text { text: "STRENGTH " + (Number(root.e.strength) || 0) + "%"; color: Theme.fg2; font.family: Theme.font; font.pixelSize: 10 }
-          Rectangle { Layout.fillWidth: true; height: 4; radius: 2; color: Theme.bg3
-            Rectangle { readonly property real p: (Number(root.e.strength) || 0) / 100; width: parent.width * p; height: parent.height; radius: 2
-              color: p < 0.4 ? Theme.red : p < 0.7 ? Theme.yellow : Theme.green } } } }
-      Text { text: "Password history isn't exposed by the Dashlane CLI."; color: Theme.fg2; font.family: Theme.font; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true }
+      ColumnLayout { spacing: 4; Layout.fillWidth: true; visible: root.e.strength != null
+        Text { text: "STRENGTH " + (Number(root.e.strength) || 0) + "%"; color: Theme.fg2; font.family: Theme.font; font.pixelSize: 10 }
+        Rectangle { Layout.fillWidth: true; height: 4; radius: 2; color: Theme.bg3
+          Rectangle { readonly property real p: (Number(root.e.strength) || 0) / 100; width: parent.width * p; height: parent.height; radius: 2
+            color: p < 0.4 ? Theme.red : p < 0.7 ? Theme.yellow : Theme.green } } }
     }
   }
 }

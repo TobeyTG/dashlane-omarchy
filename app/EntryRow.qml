@@ -20,10 +20,11 @@ Rectangle {
       Text { textFormat: Text.PlainText; text: Vault.name(root.entry); color: Theme.fg; font.family: Theme.font; font.pixelSize: 14; elide: Text.ElideRight; Layout.fillWidth: true }
       Text { textFormat: Text.PlainText; text: [root.entry.login || root.entry.email, Vault.host(root.entry)].filter(Boolean).join("  ·  "); color: Theme.fg2; font.family: Theme.font; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
     }
-    IconButton { icon: "󰌾"; onClicked: Vault.copy(root.entry, "password") }
-    IconButton { icon: "󰀄"; onClicked: Vault.copy(root.entry, "login") }
-    IconButton { icon: "󰦝"; visible: !!root.entry.hasOtp; onClicked: Vault.copy(root.entry, "otp") }
-    IconButton { icon: "󰈈"; onClicked: Vault.reveal(root.entry) }
-    IconButton { icon: "󰖟"; visible: !!root.entry.url; onClicked: Vault.openUrl(root.entry) }
+    RowLayout { visible: root.current || hover.hovered; spacing: 2
+      IconButton { icon: "󰌆"; onClicked: Vault.copy(root.entry, "password") }
+      IconButton { icon: "󰀄"; onClicked: Vault.copy(root.entry, "login") }
+      IconButton { icon: "󰦝"; visible: !!root.entry.hasOtp; onClicked: Vault.copy(root.entry, "otp") }
+      IconButton { icon: "󰈈"; onClicked: Vault.reveal(root.entry) }
+      IconButton { icon: "󰖟"; visible: !!root.entry.url; onClicked: Vault.openUrl(root.entry) } }
   }
 }
