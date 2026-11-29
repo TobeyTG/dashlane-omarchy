@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Locks the vault whenever the session locks and prints "locked"/"unlocked" for the bar icon.
+# Omarchy has no lock hook; Hyprland's lock-notify event reaches us through a private hypridle.
+conf=${XDG_RUNTIME_DIR:?}/dashlane-hypridle.conf
+cat > "$conf" <<CONF
+general {
+  on_lock_cmd = dashlane-lock --vault-only; kill -USR1 $$
+  ignore_dbus_inhibit = true
+  ignore_systemd_inhibit = true
+}
+CONF
+# dcli status costs ~0.6s: check every 30s and on USR1 (sent after lock/unlock). The file lets the app skip its own check.
+state=${XDG_RUNTIME_DIR}/dashlane-vault-state
+vault_state() { local s v; s=$(timeout 5 dcli status </dev/null 2>/dev/null) || return 0
+  grep -q '^Locked: no' <<<"$s" && v=unlocked || v=locked; echo "$v" > "$state"; echo "$v"; }
+pkill -f "^hypridle -c $conf" 2>/dev/null   # an orphan from a watcher that was killed hard
+idle='' nap=''
+trap ':' USR1
+trap 'exit' TERM INT HUP
+trap 'kill $idle $nap 2>/dev/null; rm -f "$state"' EXIT
+while true; do
+  if [[ -z $idle ]] || ! kill -0 "$idle" 2>/dev/null; then
+    if command -v hypridle >/dev/null; then hypridle -c "$conf" >/dev/null 2>&1 & idle=$!
+    else echo "dashlane-lock-watch: hypridle missing — the vault will NOT lock with the screen" >&2; fi
+  fi
+  vault_state
+  sleep "${DASHLANE_STATE_POLL:-30}" & nap=$!; wait $nap; kill $nap 2>/dev/null
+done

@@ -40,7 +40,8 @@ Panel {
   property double loadedAt: 0
   function open() {
     root.controller.show(); search.text = ""; cursor = 0
-    if (!entries.length || Date.now() - loadedAt > 300000) refresh()
+    if (hostWidget && hostWidget.vaultLocked) lockedNow()
+    else if (!entries.length || Date.now() - loadedAt > 300000) refresh()
   }
   function openFromHotkey() { open() }
   function close() { root.controller.hide() }
@@ -61,12 +62,27 @@ Panel {
   Process { id: dcliCheck; property int exitCode: 0; command: ["sh", "-c", "command -v dcli || test -x \"$HOME/.local/bin/dcli\""]; running: true; onExited: function (c) { exitCode = c } }
   function showToast(m) { toast = m; toastTimer.restart() }
 
+  // The master password goes to dashlane-unlock once, over stdin.
+  readonly property bool needsUnlock: locked && setupDone
+  property string unlockError: ""
+  property string pendingPassword: ""
+  onNeedsUnlockChanged: if (needsUnlock && opened) pw.forceActiveFocus(); else if (!needsUnlock && opened) search.forceActiveFocus()
+  function unlock(p) { if (!p || unlocker.running) return; unlockError = ""; pendingPassword = p; unlocker.running = true }
+  Process { id: unlocker; command: [root.binDir + "dashlane-unlock"]; stdinEnabled: true
+    onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
+    onExited: function (code) { stdinEnabled = true
+      if (code === 0) { root.unlockError = ""; if (root.hostWidget) root.hostWidget.vaultLocked = false; root.refresh() }
+      else root.unlockError = "Wrong password" } }
+
   Process { id: loader; command: [root.binDir + "dashlane-list"]
     stdout: StdioCollector { onStreamFinished: { try { var arr = JSON.parse(text); if (!Array.isArray(arr)) throw new Error("not an array")
       root.entries = arr.filter(function (e) { return e && typeof e === "object" && typeof e.id === "string" }).slice(0, 5000).sort(function (a, b) { return root.name(a).toLowerCase() < root.name(b).toLowerCase() ? -1 : 1 }); root.loadedAt = Date.now() } catch (e) {} } }
     onExited: function (code) { root.locked = code !== 0; if (code !== 0) root.entries = [] } }
   Process { id: copier; property string field; stdout: StdioCollector {}
-    onExited: function (code) { if (code === 0) { root.showToast("Copied " + copier.field); closeTimer.restart() } else root.showToast("Copy failed") } }
+    onExited: function (code) { if (code === 0) { root.showToast("Copied " + copier.field); closeTimer.restart() } else if (code === 3) root.lockedNow(); else root.showToast("Copy failed") } }
+  function lockedNow() { root.locked = true; root.entries = []; root.loadedAt = 0 }
+  // Prefetch on unlock so the next open is instant.
+  Connections { target: root.hostWidget; function onVaultLockedChanged() { if (root.hostWidget.vaultLocked) root.lockedNow(); else root.refresh() } }
   Timer { id: toastTimer; interval: 1200; onTriggered: root.toast = "" }
   Timer { id: closeTimer; interval: Math.max(0, root.setting("closeDelay", 600)); onTriggered: root.close() }
 
@@ -83,7 +99,7 @@ Panel {
     owner: root.barIdentity
     bar: root.bar
     open: root.opened
-    focusTarget: search
+    focusTarget: root.needsUnlock ? pw : search
     contentWidth: panel.fittedContentWidth(Style.space(360))
     contentHeight: panel.fittedContentHeight(column.implicitHeight)
 
@@ -93,9 +109,28 @@ Panel {
       spacing: Style.space(8)
 
       TextField {
-        id: search
+        id: pw
+        visible: root.needsUnlock
         width: parent.width
-        placeholderText: root.locked ? "Vault locked" : (loader.running && !root.entries.length ? "Loading vault…" : "Search vault…")
+        password: true
+        enabled: !unlocker.running
+        placeholderText: unlocker.running ? "Unlocking…" : "Master password"
+        foreground: root.fg
+        font.family: root.fontFamily
+        Keys.onPressed: function (ev) {
+          ev.accepted = true
+          if (ev.key === Qt.Key_Escape) root.close()
+          else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
+            if (ev.modifiers & Qt.ControlModifier) root.openApp(); else { root.unlock(text); text = "" } }
+          else ev.accepted = false
+        }
+      }
+
+      TextField {
+        id: search
+        visible: !root.needsUnlock
+        width: parent.width
+        placeholderText: loader.running && !root.entries.length ? "Loading…" : "Search"
         enabled: !root.locked
         foreground: root.fg
         font.family: root.fontFamily
@@ -114,8 +149,7 @@ Panel {
         }
       }
 
-      Text { visible: root.locked; width: parent.width; wrapMode: Text.Wrap; color: Qt.darker(root.fg, 1.4); font.family: root.fontFamily; font.pixelSize: Style.font.caption
-        text: root.setupDone ? "Open the app to log in with the official Dashlane CLI." : "First run: installs the official Dashlane CLI (pinned), the vault-lock hook and the menu." }
+      Text { visible: !!root.unlockError; text: root.unlockError; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
       Button { visible: root.locked && !root.setupDone; text: "Finish setup"; onClicked: root.finishSetup() }
 
       Repeater {

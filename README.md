@@ -19,12 +19,12 @@
 
 A plugin for [Omarchy](https://omarchy.org) that brings [Dashlane](https://www.dashlane.com/) to Linux outside the browser: a 🔒 in the bar with a quick-copy popup, a native vault app with a details sidebar, and a "Passwords" submenu in the Omarchy menu.
 
-Everything runs on the official [`dcli`](https://github.com/Dashlane/dashlane-cli). No reverse engineering, no custom crypto, and your master password never touches this code.
+Everything runs on the official [`dcli`](https://github.com/Dashlane/dashlane-cli). No reverse engineering, no custom crypto: the vault is decrypted only by `dcli`.
 
 ![screenshot](docs/screenshot.png)
 
 ## Requirements
-Omarchy ships all of them: Quickshell (`omarchy-shell`), `jq`, `wl-clipboard`, `libnotify`, `curl`. `install.sh` checks and lists anything missing. `dcli` is downloaded pinned and sha256-checked (x86_64 only — upstream publishes no Linux ARM build).
+Quickshell (`omarchy-shell`), `jq`, `wl-clipboard`, `libnotify`, `curl` — Omarchy ships these — and `hypridle` (`sudo pacman -S hypridle`), which locks the vault with the screen. `install.sh` checks and lists anything missing. `dcli` is downloaded pinned and sha256-checked (x86_64 only — upstream publishes no Linux ARM build).
 
 ## Installation
 
@@ -34,9 +34,9 @@ omarchy plugin add https://github.com/TobeyTG/dashlane-omarchy --enable
 
 Click the 🔒 in the bar → **Finish setup** → **Open app** → **Log in with dcli**. That's it.
 
-☝️ *Finish setup* runs `install.sh`: it downloads the pinned `dcli` release (sha256-checked), wires the vault lock into hypridle, generates the menu and adds the launcher entry. You can also run it yourself after `git clone`.
+☝️ *Finish setup* runs `install.sh`: it downloads the pinned `dcli` release (sha256-checked), generates the menu and adds the launcher entry. You can also run it yourself after `git clone`.
 
-☝️ Login happens in a terminal running the official `dcli sync` — email, master password, device code. This plugin only ever calls `dcli`, it never sees those.
+☝️ The first login happens in a terminal running the official `dcli sync` — email, master password, device code. After that, unlocking (e.g. after the screen locked) is a master-password field in the app; accounts that need a 2FA code at every login keep using the terminal.
 
 ## Usage
 
@@ -77,7 +77,8 @@ omarchy bar set tobeytg.dashlane menu false --json && dashlane-menu-sync   # no 
 - **Secrets never enter the UI wholesale.** `dashlane-list` strips `password`/`otpSecret` and bounds what it returns (size, entry count, field length). Nothing is prefetched: a password, note or OTP is fetched only when you reveal or copy it, and is dropped on entry change, close, quit or lock. Fields travel through pipes only (never argv, never disk) — but they do pass through the `dashlane-copy` shell process and its short-lived clipboard helper, which holds the value in memory for the 30s until it clears the clipboard.
 - **"Cleared" means at the application level.** QML/JS strings can't be scrubbed from memory; the same is true inside `dcli` (Node). Memory forensics on a live session are out of scope — see SECURITY.md.
 - **Clipboard.** `wl-copy --sensitive` (Omarchy's clipboard history skips it; needs wl-clipboard ≥ 2.2.2, which Omarchy ships — older versions fall back to a plain copy), cleared after 30 s.
-- **Lock.** `dashlane-lock` runs `dcli lock` before the screen locks or the laptop sleeps.
+- **Unlock.** The app's password field hands the master password to `dashlane-unlock` over a pipe, which passes it to one `dcli` call as `DASHLANE_MASTER_PASSWORD` (dcli's own supported input) — never argv, never disk. Like the other secrets, it can't be scrubbed from the app's memory; the field is cleared as soon as you press ⏎.
+- **Lock.** The vault locks (`dcli lock`) whenever the Omarchy lock screen comes up — keybind, menu, idle or suspend, the moment the session locks (a private `hypridle` listens for Hyprland's lock event). Next use asks for your master password. The bar icon shows the vault state (󰌾 locked, 󰌿 unlocked; refreshed every ~30 s). The bar widget runs the watcher (`dashlane-lock-watch`), so keep it enabled.
 - **Not covered:** autofill and domain matching — keep the browser extension for in-browser logins. Password history isn't exported by `dcli`.
 
 ☝️ Like every desktop password manager, the vault is readable by anything running as your user while it's unlocked. Lock it (it does so with the screen) and don't run untrusted code.
@@ -93,7 +94,7 @@ omarchy plugin validate .
 ```
 manifest.json, BarWidget.qml, Panel.qml   the Omarchy plugin (bar icon + popup)
 app/                                      the Quickshell app (Vault.qml holds all dcli-facing logic)
-bin/                                      dashlane-list / -field / -copy / -lock / -menu-sync / -sync / -app
+bin/                                      dashlane-list / -field / -copy / -unlock / -lock / -lock-watch / -menu-sync / -sync / -app
 install.sh · uninstall.sh                 the non-plugin bits
 ```
 

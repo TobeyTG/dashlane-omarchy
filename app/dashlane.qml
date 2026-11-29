@@ -20,14 +20,15 @@ ShellRoot {
 
       // search
       Rectangle {
+        visible: !Vault.locked
         Layout.fillWidth: true; height: 44; radius: 10; color: Theme.bg2
         border.width: 1; border.color: search.activeFocus ? Theme.accent : Theme.bg3
         RowLayout { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; spacing: 10
           Text { text: ""; color: Theme.fg2; font.family: Theme.font; font.pixelSize: 16 }
           TextInput {
             id: search; Layout.fillWidth: true; color: Theme.fg; font.family: Theme.font; font.pixelSize: 15
-            focus: true; clip: true; selectByMouse: true
-            Text { text: "Search vault…"; visible: !search.text; color: Theme.fg2; font: search.font }
+            focus: !Vault.locked; clip: true; selectByMouse: true
+            Text { text: "Search"; visible: !search.text; color: Theme.fg2; font: search.font }
             onTextChanged: { Vault.query = text; list.currentIndex = 0 }
             Keys.onPressed: function (ev) {
               var e = list.currentItem ? list.currentItem.entry : null
@@ -76,8 +77,8 @@ ShellRoot {
       // Both texts elide inside the window width: an unconstrained Text would raise the layout's
       // implicit width and the floating window would grow to fit it.
       RowLayout { Layout.fillWidth: true; spacing: 12
-        Text { Layout.fillWidth: true; Layout.preferredWidth: 0; elide: Text.ElideRight
-          text: "⏎ password  ^L login  ^E email  ^O otp  → details  ^S reveal  ^N note  ^U open  ^R reload  esc"; color: Theme.fg2; font.family: Theme.font; font.pixelSize: 11 }
+        Text { Layout.fillWidth: true; Layout.preferredWidth: 0; elide: Text.ElideRight; opacity: Vault.locked ? 0 : 1
+          text: "⏎ password  ^L login  ^O otp  → details"; color: Theme.fg2; font.family: Theme.font; font.pixelSize: 11 }
         Text { Layout.maximumWidth: parent.width / 2; elide: Text.ElideRight; horizontalAlignment: Text.AlignRight
           textFormat: Text.PlainText; text: toast; color: Theme.green; font.family: Theme.font; font.pixelSize: 12; font.bold: true }
       }

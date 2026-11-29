@@ -19,10 +19,12 @@ Singleton {
   property bool loggingIn: false
   readonly property var filtered: entries.filter(function (e) { return matches(e, query) })
 
+  // Written by dashlane-lock-watch: when known locked, skip the ~0.6s dcli probe.
+  FileView { id: stateFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dashlane-vault-state"; blockLoading: true; printErrors: false }
+  Component.onCompleted: { if (stateFile.text().trim() === "locked") { root.locked = true; root.status = "" } else loader.running = true }
   Process {
     id: loader
     command: ["dashlane-list"]
-    running: true
     stdout: StdioCollector { onStreamFinished: root.parse(text) }
     onExited: function (code) { root.locked = code !== 0; if (code === 0) root.loggingIn = false; else root.status = "" }
   }
@@ -46,6 +48,17 @@ Singleton {
   // poll dcli every 3s while locked until the vault opens.
   Process { id: login; command: ["omarchy-launch-floating-terminal-with-presentation", "dcli sync"]; onStarted: root.loggingIn = true }
   function startLogin() { login.running = true }
+
+  // The master password goes to dashlane-unlock once, over stdin.
+  property bool unlocking: unlocker.running
+  property string unlockError: ""
+  property string pendingPassword: ""
+  Process { id: unlocker; command: ["dashlane-unlock"]; stdinEnabled: true
+    onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
+    onExited: function (code) { stdinEnabled = true
+      if (code === 0) { root.unlockError = ""; root.reload() }
+      else root.unlockError = "Wrong password" } }
+  function unlock(pw) { if (!pw || unlocker.running) return; root.unlockError = ""; root.pendingPassword = pw; unlocker.running = true }
   // probe: re-run the loader without touching locked/status, so the locked view doesn't flicker
   Timer { running: root.locked && root.loggingIn; interval: 3000; repeat: true; onTriggered: { loader.running = false; loader.running = true } }
 
@@ -101,7 +114,8 @@ Singleton {
   signal toast(string message)
   Process { id: copier; property string what; property var entry: ({})
     stdout: StdioCollector {}
-    onExited: function (code) { root.toast(code === 0 ? "Copied " + copier.what + " · " + root.host(copier.entry) : "Copy failed — vault locked?") } }
+    onExited: function (code) { if (code === 3) root.lockedNow(); else root.toast(code === 0 ? "Copied " + copier.what + " · " + root.host(copier.entry) : "Copy failed") } }
+  function lockedNow() { root.closeSidebar(); root.entries = []; root.locked = true }
   function copy(entry, field) {
     if (!entry) return
     if (copier.running) { root.toast("Still copying…"); return }

@@ -10,9 +10,10 @@ DCLI_SHA256_X64=55d9eae31e983081441e7b27ee287fda93989a7bff617bbab9a70aa61b326acc
 
 # --- preflight: report everything missing at once -------------------------------------------
 missing=()
-for c in curl jq wl-copy wl-paste notify-send quickshell omarchy-shell sha256sum; do command -v "$c" >/dev/null || missing+=("$c"); done
+for c in curl jq wl-copy wl-paste notify-send quickshell omarchy-shell sha256sum hypridle; do command -v "$c" >/dev/null || missing+=("$c"); done
 if ((${#missing[@]})); then
-  echo "missing: ${missing[*]}  (Omarchy ships all of these; install them and re-run)" >&2; exit 1
+  # hypridle locks the vault with the screen (dashlane-lock-watch); current Omarchy no longer ships it
+  echo "missing: ${missing[*]}  — install with: sudo pacman -S --needed ${missing[*]}  and re-run" >&2; exit 1
 fi
 
 # --- scripts, launcher, plugin --------------------------------------------------------------
@@ -70,7 +71,7 @@ else
   echo "vault not unlocked — run: dcli sync    then: dashlane-menu-sync"
 fi
 
-# --- lock the vault with the screen ---------------------------------------------------------
+# --- lock the vault with the screen: older Omarchy (hypridle); current Omarchy uses dashlane-lock-watch
 idle=~/.config/hypr/hypridle.conf
 if [[ -f $idle ]] && ! grep -q dashlane-lock "$idle"; then
   cp "$idle" "$idle.bak.$(date +%s)"
