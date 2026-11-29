@@ -8,6 +8,9 @@ unlink_ours() { local t=$1 r; r=$(readlink -f "$t" 2>/dev/null || true)
   if [[ -L $t && ( $r == "$here" || $r == "$here"/* ) ]]; then rm -f "$t"; elif [[ -e $t || -L $t ]]; then echo "left $t alone (not ours)" >&2; fi; }
 for f in bin/*; do unlink_ours ~/.local/bin/"$(basename "$f")"; done
 unlink_ours ~/.local/share/applications/dashlane-omarchy.desktop
+for f in papercraft/dashlane-omarchy.svg.tpl arcade/dashlane-omarchy.svg.tpl original/dashlane-omarchy.svg; do unlink_ours ~/.config/omarchy/icons/$f; done
+unlink_ours "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/dashlane-omarchy.png"
+omarchy-theme-set-icons >/dev/null 2>&1 || true
 unlink_ours ~/.config/omarchy/plugins/tobeytg.dashlane
 shell=~/.config/omarchy/shell.json
 if [[ -f $shell ]]; then jq 'walk(if type=="array" then map(select(.id? != "tobeytg.dashlane")) else . end)' "$shell" > "$shell.tmp" && mv "$shell.tmp" "$shell"; fi

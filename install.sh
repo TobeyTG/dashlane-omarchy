@@ -32,6 +32,17 @@ link() {
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.config/omarchy/plugins
 for f in "$here"/bin/*; do link "$f" ~/.local/bin/"$(basename "$f")"; done
 link "$here/dashlane-omarchy.desktop" ~/.local/share/applications/dashlane-omarchy.desktop
+# Launcher icon in the theme's colors: a template per built-in icon set, our own logo for `original`.
+icons=~/.config/omarchy/icons
+mkdir -p "$icons/papercraft" "$icons/arcade" "$icons/original"
+link "$here/assets/icons/papercraft/dashlane-omarchy.svg.tpl" "$icons/papercraft/dashlane-omarchy.svg.tpl"
+link "$here/assets/icons/arcade/dashlane-omarchy.svg.tpl" "$icons/arcade/dashlane-omarchy.svg.tpl"
+link "$here/assets/logo.svg" "$icons/original/dashlane-omarchy.svg"
+# Fallback for icon sets without us: a PNG, so the launcher still prefers any themed SVG.
+fallback="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+mkdir -p "$fallback"
+link "$here/assets/icons/dashlane-omarchy.png" "$fallback/dashlane-omarchy.png"
+omarchy-theme-set-icons >/dev/null 2>&1 || true
 # The repo is the plugin. Skip the symlink when already installed via `omarchy plugin add`.
 [[ $here == "$HOME/.local/share/omarchy/plugins/"* || $here == "$HOME/.config/omarchy/plugins/"* ]] \
   || link "$here" ~/.config/omarchy/plugins/tobeytg.dashlane
