@@ -49,7 +49,7 @@ rm -f "$bad" "$tmp2" "$tmp2.err"; echo "malformed ids filtered ok"
   [[ $(grep -c '^lock$' "$DCLI_LOG") == 1 ]] || { echo "FAIL: session lock did not lock the vault"; exit 1; }
   [[ $(tail -1 "$d/out") == locked ]] || { echo "FAIL: icon not told at once that the vault locked"; exit 1; }
   kill $w; wait $w 2>/dev/null || true; sleep 0.3
-  ! pgrep -f "hypridle -c $d/" >/dev/null || { echo "FAIL: hypridle left running after the watcher stopped"; exit 1; }
+  ! kill -0 "$(cat "$d/fake-hypridle.pid")" 2>/dev/null || { echo "FAIL: hypridle left running after the watcher stopped"; exit 1; }
   [[ ! -e $d/dashlane-vault-state ]] || { echo "FAIL: stale state file left after the watcher stopped"; exit 1; }
 )
 echo "lock watcher ok"

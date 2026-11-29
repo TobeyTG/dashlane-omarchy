@@ -46,7 +46,8 @@ Panel {
   function openFromHotkey() { open() }
   function close() { root.controller.hide() }
   function toggle() { root.opened ? close() : open() }
-  function refresh() { loader.running = false; loader.running = true }
+  property int lockGen: 0   // bumped on lock; a list load from before it is dropped
+  function refresh() { loader.gen = lockGen; loader.running = false; loader.running = true }
   function host(e) { return ((e && e.url) || "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0] }
   function name(e) { return (e && (e.title || host(e))) || "untitled" }
   function current() { return filtered[Math.max(0, Math.min(cursor, filtered.length - 1))] || null }
@@ -74,13 +75,13 @@ Panel {
       if (code === 0) { root.unlockError = ""; if (root.hostWidget) root.hostWidget.vaultLocked = false; root.refresh() }
       else root.unlockError = "Wrong password" } }
 
-  Process { id: loader; command: [root.binDir + "dashlane-list"]
-    stdout: StdioCollector { onStreamFinished: { try { var arr = JSON.parse(text); if (!Array.isArray(arr)) throw new Error("not an array")
+  Process { id: loader; property int gen: 0; command: [root.binDir + "dashlane-list"]
+    stdout: StdioCollector { onStreamFinished: { if (loader.gen !== root.lockGen) return; try { var arr = JSON.parse(text); if (!Array.isArray(arr)) throw new Error("not an array")
       root.entries = arr.filter(function (e) { return e && typeof e === "object" && typeof e.id === "string" }).slice(0, 5000).sort(function (a, b) { return root.name(a).toLowerCase() < root.name(b).toLowerCase() ? -1 : 1 }); root.loadedAt = Date.now() } catch (e) {} } }
-    onExited: function (code) { root.locked = code !== 0; if (code !== 0) root.entries = [] } }
+    onExited: function (code) { if (loader.gen !== root.lockGen) return; root.locked = code !== 0; if (code !== 0) root.entries = [] } }
   Process { id: copier; property string field; stdout: StdioCollector {}
     onExited: function (code) { if (code === 0) { root.showToast("Copied " + copier.field); closeTimer.restart() } else if (code === 3) root.lockedNow(); else root.showToast("Copy failed") } }
-  function lockedNow() { root.locked = true; root.entries = []; root.loadedAt = 0 }
+  function lockedNow() { root.lockGen++; root.locked = true; root.entries = []; root.loadedAt = 0 }
   // Prefetch on unlock so the next open is instant.
   Connections { target: root.hostWidget; function onVaultLockedChanged() { if (root.hostWidget.vaultLocked) root.lockedNow(); else root.refresh() } }
   Timer { id: toastTimer; interval: 1200; onTriggered: root.toast = "" }

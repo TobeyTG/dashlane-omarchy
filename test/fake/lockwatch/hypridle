@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # hypridle stand-in: runs on_lock_cmd from the config once $FAKE_LOCKED says "true" (a session lock)
+echo $$ > "$XDG_RUNTIME_DIR/fake-hypridle.pid"
 cmd=$(sed -n 's/^ *on_lock_cmd = //p' "$2")
 until [[ $(cat "$FAKE_LOCKED") == true ]]; do sleep 0.1; done
 sh -c "$cmd"

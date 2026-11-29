@@ -19,9 +19,9 @@ Singleton {
   property bool loggingIn: false
   readonly property var filtered: entries.filter(function (e) { return matches(e, query) })
 
-  // Written by dashlane-lock-watch: when known locked, skip the ~0.6s dcli probe.
+  // Written by dashlane-lock-watch: known locked → show the password field at once; the probe still runs.
   FileView { id: stateFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dashlane-vault-state"; blockLoading: true; printErrors: false }
-  Component.onCompleted: { if (stateFile.text().trim() === "locked") { root.locked = true; root.status = "" } else loader.running = true }
+  Component.onCompleted: { if (stateFile.text().trim() === "locked") { root.locked = true; root.status = "" }; loader.running = true }
   Process {
     id: loader
     command: ["dashlane-list"]

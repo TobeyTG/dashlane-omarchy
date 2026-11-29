@@ -13,7 +13,8 @@ missing=()
 for c in curl jq wl-copy wl-paste notify-send quickshell omarchy-shell sha256sum hypridle; do command -v "$c" >/dev/null || missing+=("$c"); done
 if ((${#missing[@]})); then
   # hypridle locks the vault with the screen (dashlane-lock-watch); current Omarchy no longer ships it
-  echo "missing: ${missing[*]}  — install with: sudo pacman -S --needed ${missing[*]}  and re-run" >&2; exit 1
+  pkgs=$(printf '%s\n' "${missing[@]}" | sed -E 's/^wl-(copy|paste)$/wl-clipboard/; s/^notify-send$/libnotify/; s/^sha256sum$/coreutils/' | sort -u | xargs)
+  echo "missing: ${missing[*]}  — install with: sudo pacman -S --needed $pkgs  and re-run" >&2; exit 1
 fi
 
 # --- scripts, launcher, plugin --------------------------------------------------------------
