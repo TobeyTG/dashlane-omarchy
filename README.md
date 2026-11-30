@@ -72,6 +72,8 @@ omarchy bar set tobeytg.dashlane copyNotification false --json # no "Copied" not
 omarchy bar set tobeytg.dashlane menu false --json && dashlane-menu-sync   # no Passwords submenu in the Omarchy menu (default true)
 ```
 
+☝️ Copying from the menu shows "Copied password" with the entry's name for about 5 s. Omarchy sets that length (its shortest notification), so the plugin can only turn it off. The popup and the app show their own "Copied" instead.
+
 ## Security
 
 - **Auth and crypto are `dcli`'s.** Pinned release, sha256-verified. Unlock is dcli's own prompt.
