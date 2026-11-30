@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-# notify-send stand-in: logs instead of popping real notifications on the dev machine
+# notify-send stand-in: logs instead of popping real notifications on the dev machine; -p prints an id
 [[ -n ${NOTIFY_LOG:-} ]] && echo "$*" >> "$NOTIFY_LOG"
+[[ " $* " == *" -p "* ]] && echo 7
 exit 0
