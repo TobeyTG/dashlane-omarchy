@@ -2,7 +2,7 @@
 # dashlane-copy <id> [password|login|email|otp] [label] — copy one field to the clipboard.
 # dashlane-copy --stdin <field> [label]              — copy a value the caller already fetched (read from stdin).
 # --quiet suppresses the notification and, on a locked vault, the app: the app and popup show their own toast and password field.
-# shell.json copyNotification: seconds the notification shows (default 1.5, 0 = off).
+# shell.json copyNotification: false turns the notification off.
 # One dcli call on the happy path (dcli costs ~0.6s per invocation). Security: the secret only
 # ever travels through pipes (never argv, never disk), but it does live in this shell's memory and
 # in the detached helper that clears the clipboard after 30s. --sensitive keeps it out of clipboard
@@ -11,16 +11,9 @@
 set -euo pipefail
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli; callers (shell, hypridle) may lack it
 [[ $# -ge 1 ]] || { echo "usage: dashlane-copy [--quiet] <id> [password|login|email|otp] [label] | --stdin <field> [label]" >&2; exit 2; }
-secs=$(jq -r 'first(.. | objects | select(.id? == "tobeytg.dashlane") | .copyNotification | numbers)' "${DASHLANE_SHELL_JSON:-$HOME/.config/omarchy/shell.json}" 2>/dev/null || true)
-[[ $secs =~ ^[0-9]+(\.[0-9]+)?$ ]] || secs=1.5
-notify() {
-  [[ -n $quiet || $secs =~ ^0+(\.0*)?$ ]] && return; local id
-  id=$(notify-send -p -a Dashlane -u low "$@" 2>/dev/null) || return 0
-  # Omarchy keeps a notification at least 5s whatever -t says, so close it ourselves
-  # shellcheck disable=SC2016  # expanded by the inner bash
-  setsid bash -c 'sleep "$1"; gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.CloseNotification "$2"' _ "$secs" "$id" >/dev/null 2>&1 &
-}
+off=$(jq -r 'first(.. | objects | select(.id? == "tobeytg.dashlane") | .copyNotification == false)' "${DASHLANE_SHELL_JSON:-$HOME/.config/omarchy/shell.json}" 2>/dev/null || true)
+# low urgency: Omarchy's shortest notification (5s); it ignores a shorter -t and outlives a close request
+notify() { [[ -n $quiet || $off == true ]] || notify-send -a Dashlane -u low "$@" 2>/dev/null || true; }
 quiet=""; [[ ${1:-} == --quiet ]] && { quiet=1; shift; }
 if [[ $1 == --stdin ]]; then
   field=$2; label=${3:-}; secret=$(head -c 4096)   # bounded like dashlane-field

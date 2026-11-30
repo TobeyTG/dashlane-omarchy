@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# gdbus stand-in: logs CloseNotification instead of closing a real notification
-[[ -n ${NOTIFY_LOG:-} ]] && echo "${*: -2}" >> "$NOTIFY_LOG"
-exit 0

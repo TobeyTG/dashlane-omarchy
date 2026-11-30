@@ -141,16 +141,13 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   printf 'x-secret-stdin' | dashlane-copy --quiet --stdin password >/dev/null 2>&1
   clip_is x-secret-stdin || { echo "FAIL: stdin copy"; exit 1; }
   echo "stdin copy ok"
-  # copyNotification: sets the notification's duration; 0 turns it off
+  # copyNotification: false turns the notification off
   # shellcheck disable=SC2030,SC2031
   (
     log=$(mktemp); cfg=$(mktemp); export NOTIFY_LOG=$log DASHLANE_SHELL_JSON=$cfg
-    echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":0}]}}' > "$cfg"
-    printf 'x' | dashlane-copy --stdin password; [[ ! -s $log ]] || { echo "FAIL: copyNotification 0 still notified"; exit 1; }
-    echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":0.2}]}}' > "$cfg"
-    printf 'x' | dashlane-copy --stdin password; grep -q -- 'Copied password' "$log" || { echo "FAIL: no notification"; exit 1; }
-    sleep 0.6; grep -q 'CloseNotification 7' "$log" || { echo "FAIL: notification not closed after copyNotification seconds"; exit 1; }
-    DASHLANE_SHELL_JSON=/dev/null; printf 'x' | dashlane-copy --stdin password; [[ $(grep -c CloseNotification "$log") == 1 ]] || { echo "FAIL: default closed too early"; exit 1; }
+    echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":false}]}}' > "$cfg"
+    printf 'x' | dashlane-copy --stdin password; [[ ! -s $log ]] || { echo "FAIL: copyNotification false still notified"; exit 1; }
+    DASHLANE_SHELL_JSON=/dev/null; printf 'x' | dashlane-copy --stdin password GitHub; grep -q 'Copied password GitHub' "$log" || { echo "FAIL: no notification by default"; exit 1; }
     rm -f "$log" "$cfg"
   )
   echo "copy notification ok"
