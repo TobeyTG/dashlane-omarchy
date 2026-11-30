@@ -13,7 +13,7 @@ export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where ins
 [[ $# -ge 1 ]] || { echo "usage: dashlane-copy [--quiet] <id> [password|login|email|otp] [label] | --stdin <field> [label]" >&2; exit 2; }
 off=$(jq -r 'first(.. | objects | select(.id? == "tobeytg.dashlane") | .copyNotification == false)' "${DASHLANE_SHELL_JSON:-$HOME/.config/omarchy/shell.json}" 2>/dev/null || true)
 # low urgency: Omarchy's shortest notification (5s); it ignores a shorter -t and outlives a close request
-notify() { [[ -n $quiet || $off == true ]] || notify-send -a Dashlane -u low "$@" 2>/dev/null || true; }
+notify() { [[ -n $quiet || $off == true ]] || notify-send -a Dashlane -u low -- "$@" 2>/dev/null || true; }
 quiet=""; [[ ${1:-} == --quiet ]] && { quiet=1; shift; }
 if [[ $1 == --stdin ]]; then
   field=$2; label=${3:-}; secret=$(head -c 4096)   # bounded like dashlane-field
