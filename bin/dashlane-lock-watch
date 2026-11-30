@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Locks the vault whenever the session locks and prints "locked"/"unlocked" for the bar icon.
+# Locks the vault when a session starts (boot, login), whenever it locks or sleeps, and prints "locked"/"unlocked" for the bar icon.
 # Omarchy has no lock hook; Hyprland's lock-notify event reaches us through a private hypridle.
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli
 conf=${XDG_RUNTIME_DIR:?}/dashlane-hypridle.conf
 cat > "$conf" <<CONF
 general {
   on_lock_cmd = dashlane-lock --vault-only; kill -USR1 $$
+  before_sleep_cmd = dashlane-lock --vault-only
+  after_sleep_cmd = dashlane-lock --vault-only; kill -USR1 $$
   ignore_dbus_inhibit = true
   ignore_systemd_inhibit = true
 }
@@ -14,6 +16,10 @@ CONF
 state=${XDG_RUNTIME_DIR}/dashlane-vault-state
 vault_state() { local s v; s=$(timeout 5 dcli status </dev/null 2>/dev/null) || return 0
   grep -q '^Locked: no' <<<"$s" && v=unlocked || v=locked; echo "$v" > "$state"; echo "$v"; }
+# The keychain keeps the vault unlocked across reboots. XDG_RUNTIME_DIR is wiped at logout and
+# shutdown, so a missing mark means a new session; a shell restart keeps it and doesn't relock.
+mark=$XDG_RUNTIME_DIR/dashlane-session
+[[ -e $mark ]] || { dashlane-lock --vault-only; : > "$mark"; }
 pkill -f "^hypridle -c $conf" 2>/dev/null   # an orphan from a watcher that was killed hard
 idle='' nap=''
 again=0; trap 'again=1' USR1
