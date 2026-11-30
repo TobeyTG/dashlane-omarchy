@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # dashlane-copy <id> [password|login|email|otp] [label] — copy one field to the clipboard.
 # dashlane-copy --stdin <field> [label]              — copy a value the caller already fetched (read from stdin).
-# --quiet (first arg) suppresses the desktop notification; the app and bar popup show their own toast.
+# --quiet suppresses the notification and, on a locked vault, the app: the app and popup show their own toast and password field.
+# shell.json copyNotification: false turns the notification off.
 # One dcli call on the happy path (dcli costs ~0.6s per invocation). Security: the secret only
 # ever travels through pipes (never argv, never disk), but it does live in this shell's memory and
 # in the detached helper that clears the clipboard after 30s. --sensitive keeps it out of clipboard
@@ -10,7 +11,9 @@
 set -euo pipefail
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli; callers (shell, hypridle) may lack it
 [[ $# -ge 1 ]] || { echo "usage: dashlane-copy [--quiet] <id> [password|login|email|otp] [label] | --stdin <field> [label]" >&2; exit 2; }
-notify() { [[ -n $quiet ]] || notify-send -a Dashlane -t 1500 "$@" 2>/dev/null || true; }
+off=$(jq -r 'first(.. | objects | select(.id? == "tobeytg.dashlane") | .copyNotification == false)' "${DASHLANE_SHELL_JSON:-$HOME/.config/omarchy/shell.json}" 2>/dev/null || true)
+# low urgency: Omarchy's shortest notification (5s); it ignores a shorter -t and outlives a close request
+notify() { [[ -n $quiet || $off == true ]] || notify-send -a Dashlane -u low -- "$@" 2>/dev/null || true; }
 quiet=""; [[ ${1:-} == --quiet ]] && { quiet=1; shift; }
 if [[ $1 == --stdin ]]; then
   field=$2; label=${3:-}; secret=$(head -c 4096)   # bounded like dashlane-field
@@ -38,7 +41,7 @@ if [[ -z ${sensitive[*]} ]]; then   # warn once per session: the value will land
   [[ -e $mark ]] || { touch "$mark" 2>/dev/null; notify-send -a Dashlane -u normal "Dashlane" "wl-clipboard < 2.2.2: copied values are not hidden from clipboard history" 2>/dev/null || true; }
 fi
 printf '%s' "$secret" | tr -d '\n' | setsid wl-copy "${sensitive[@]}" -t text/plain
-notify "Dashlane" "Copied $field${label:+ for $label} (clears in 30s)"
 # fallback clear: after 30s, wipe the clipboard if it still holds this secret (compared via stdin, not argv)
 # shellcheck disable=SC2016  # $s is expanded by the inner bash on purpose
 printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; [[ "$(wl-paste -n 2>/dev/null)" == "$s" ]] && wl-copy --clear' >/dev/null 2>&1 &
+notify "Copied $field" "$label"

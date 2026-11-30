@@ -28,9 +28,9 @@ block=$(jq -r '
   ([$c.title, $c.url, "untitled"] | map(select(. != null and . != "")) | first) as $label |
   ([$c.login, $c.email, ""] | map(select(. != null)) | first) as $login |
   "  \"passwords.\(.key)\": {\"icon\":\"󰌾\",\"label\":\($label|tojson),\"description\":\($login|tojson)},\n" +
-  "  \"passwords.\(.key).pw\": {\"icon\":\"󰌾\",\"label\":\"Copy password\",\"action\":\"dashlane-copy \($c.id) password\"},\n" +
-  "  \"passwords.\(.key).login\": {\"icon\":\"󰀄\",\"label\":\"Copy login\",\"action\":\"dashlane-copy \($c.id) \(if ($c.login // "") != "" then "login" else "email" end)\"},\n" +
-  (if $c.hasOtp then "  \"passwords.\(.key).otp\": {\"icon\":\"󰦝\",\"label\":\"Copy OTP\",\"action\":\"dashlane-copy \($c.id) otp\"}," else "" end)
+  "  \"passwords.\(.key).pw\": {\"icon\":\"󰌾\",\"label\":\"Copy password\",\"action\":\("dashlane-copy \($c.id) password \($label|@sh)"|tojson)},\n" +
+  "  \"passwords.\(.key).login\": {\"icon\":\"󰀄\",\"label\":\"Copy login\",\"action\":\("dashlane-copy \($c.id) \(if ($c.login // "") != "" then "login" else "email" end) \($label|@sh)"|tojson)},\n" +
+  (if $c.hasOtp then "  \"passwords.\(.key).otp\": {\"icon\":\"󰦝\",\"label\":\"Copy OTP\",\"action\":\("dashlane-copy \($c.id) otp \($label|@sh)"|tojson)}," else "" end)
 ' <<<"$json")
 
 genf=$(mktemp)

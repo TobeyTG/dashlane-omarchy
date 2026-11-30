@@ -68,8 +68,11 @@ Widget options in `~/.config/omarchy/shell.json`:
 
 ```bash
 omarchy bar set tobeytg.dashlane closeDelay 0 --json # ms the popup lingers after copy (default 600)
+omarchy bar set tobeytg.dashlane copyNotification false --json # no "Copied" notification from the menu (default true)
 omarchy bar set tobeytg.dashlane menu false --json && dashlane-menu-sync   # no Passwords submenu in the Omarchy menu (default true)
 ```
+
+☝️ Copying from the menu shows "Copied password" with the entry's name for about 5 s. Omarchy sets that length (its shortest notification), so the plugin can only turn it off. The popup and the app show their own "Copied" instead.
 
 ## Security
 

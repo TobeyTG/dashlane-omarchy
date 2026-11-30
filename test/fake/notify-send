@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# notify-send stand-in: logs instead of popping real notifications on the dev machine
+[[ -n ${NOTIFY_LOG:-} ]] && echo "$*" >> "$NOTIFY_LOG"
+exit 0
