@@ -35,6 +35,13 @@ grep -q "rm -rf" "$tmp2" && { echo "FAIL: malformed id reached the menu"; exit 1
 [[ $(grep -c '"passwords\.[0-9]*":' "$tmp2") == 3 ]] || { echo "FAIL: good entries dropped with the bad one"; exit 1; }
 rm -f "$bad" "$tmp2" "$tmp2.err"; echo "malformed ids filtered ok"
 
+# titles reach the menu's shell actions quoted: a hostile title stays one literal argument
+evil=$(mktemp); jq --arg t "a'b \$(touch /tmp/pwned) \"c" '[.[0] | .title = $t]' test/vault.json > "$evil"
+tmp3=$(mktemp); printf '{\n}\n' > "$tmp3"; DASHLANE_MENU_FILE=$tmp3 dashlane-menu-sync "$evil" >/dev/null
+action=$(grep '\.pw"' "$tmp3" | sed -E 's/,$//; s/^ *"[^"]*": //' | jq -r .action)
+eval "set -- $action"; [[ $4 == "$(jq -r '.[0].title' "$evil")" ]] || { echo "FAIL: title not quoted in menu action"; exit 1; }
+rm -f "$evil" "$tmp3"; echo "menu titles quoted ok"
+
 # dashlane-lock-watch: a session lock (via hypridle's on_lock_cmd) locks the vault and flips the icon at once
 # shellcheck disable=SC2030  # each block sets its own env in a subshell on purpose
 (
@@ -135,13 +142,13 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   clip_is x-secret-stdin || { echo "FAIL: stdin copy"; exit 1; }
   echo "stdin copy ok"
   # copyNotification: sets the notification's duration; 0 turns it off
-  # shellcheck disable=SC2031
+  # shellcheck disable=SC2030,SC2031
   (
     log=$(mktemp); cfg=$(mktemp); export NOTIFY_LOG=$log DASHLANE_SHELL_JSON=$cfg
     echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":0}]}}' > "$cfg"
     printf 'x' | dashlane-copy --stdin password; [[ ! -s $log ]] || { echo "FAIL: copyNotification 0 still notified"; exit 1; }
     echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":3000}]}}' > "$cfg"
-    printf 'x' | dashlane-copy --stdin password; grep -q -- '-t 3000 Dashlane Copied password' "$log" || { echo "FAIL: copyNotification ignored"; exit 1; }
+    printf 'x' | dashlane-copy --stdin password; grep -q -- '-t 3000 Copied password' "$log" || { echo "FAIL: copyNotification ignored"; exit 1; }
     DASHLANE_SHELL_JSON=/dev/null; printf 'x' | dashlane-copy --stdin password; grep -q -- '-t 1500 ' "$log" || { echo "FAIL: default duration"; exit 1; }
     rm -f "$log" "$cfg"
   )

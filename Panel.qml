@@ -55,7 +55,7 @@ Panel {
     var e = current(); if (!e) return
     if (copier.running) { showToast("Still copying…"); return }
     if (field === "login" && !e.login && e.email) field = "email"
-    copier.field = field; copier.command = [binDir + "dashlane-copy", e.id, field]; copier.running = true; showToast("Copying…")
+    copier.field = field; copier.command = [binDir + "dashlane-copy", "--no-app", e.id, field, name(e)]; copier.running = true; showToast("Copying…")
   }
   function openApp() { close(); if (bar) bar.run(shq(binDir + "dashlane-app")) }
   function finishSetup() { close(); if (bar) bar.run("omarchy-launch-floating-terminal-with-presentation " + shq(pluginDir + "install.sh")) }
