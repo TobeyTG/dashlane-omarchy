@@ -55,7 +55,7 @@ Panel {
     var e = current(); if (!e) return
     if (copier.running) { showToast("Still copying…"); return }
     if (field === "login" && !e.login && e.email) field = "email"
-    copier.field = field; copier.command = [binDir + "dashlane-copy", "--quiet", e.id, field]; copier.running = true; showToast("Copying…")
+    copier.field = field; copier.command = [binDir + "dashlane-copy", e.id, field]; copier.running = true; showToast("Copying…")
   }
   function openApp() { close(); if (bar) bar.run(shq(binDir + "dashlane-app")) }
   function finishSetup() { close(); if (bar) bar.run("omarchy-launch-floating-terminal-with-presentation " + shq(pluginDir + "install.sh")) }
@@ -83,7 +83,7 @@ Panel {
       root.entries = arr.filter(function (e) { return e && typeof e === "object" && typeof e.id === "string" }).slice(0, 5000).sort(function (a, b) { return root.name(a).toLowerCase() < root.name(b).toLowerCase() ? -1 : 1 }); root.loadedAt = Date.now() } catch (e) {} } }
     onExited: function (code) { if (loader.gen !== root.lockGen) return; root.locked = code !== 0; if (code !== 0) root.entries = [] } }
   Process { id: copier; property string field; stdout: StdioCollector {}
-    onExited: function (code) { if (code === 0) { root.showToast("Copied " + copier.field); closeTimer.restart() } else if (code === 3) root.lockedNow(); else root.showToast("Copy failed") } }
+    onExited: function (code) { if (code === 0) { root.toast = ""; closeTimer.restart() } else if (code === 3) root.lockedNow(); else root.showToast("Copy failed") } }
   function lockedNow() { root.lockGen++; root.locked = true; root.entries = []; root.loadedAt = 0 }
   // Prefetch on unlock so the next open is instant.
   Connections { target: root.hostWidget; function onVaultLockedChanged() { if (root.hostWidget.vaultLocked) root.lockedNow(); else root.refresh() } }

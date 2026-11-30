@@ -134,4 +134,16 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   printf 'x-secret-stdin' | dashlane-copy --quiet --stdin password >/dev/null 2>&1
   clip_is x-secret-stdin || { echo "FAIL: stdin copy"; exit 1; }
   echo "stdin copy ok"
+  # copyNotification: sets the notification's duration; 0 turns it off
+  # shellcheck disable=SC2031
+  (
+    log=$(mktemp); cfg=$(mktemp); export NOTIFY_LOG=$log DASHLANE_SHELL_JSON=$cfg
+    echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":0}]}}' > "$cfg"
+    printf 'x' | dashlane-copy --stdin password; [[ ! -s $log ]] || { echo "FAIL: copyNotification 0 still notified"; exit 1; }
+    echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":3000}]}}' > "$cfg"
+    printf 'x' | dashlane-copy --stdin password; grep -q -- '-t 3000 Dashlane Copied password' "$log" || { echo "FAIL: copyNotification ignored"; exit 1; }
+    DASHLANE_SHELL_JSON=/dev/null; printf 'x' | dashlane-copy --stdin password; grep -q -- '-t 1500 ' "$log" || { echo "FAIL: default duration"; exit 1; }
+    rm -f "$log" "$cfg"
+  )
+  echo "copy notification ok"
 fi
