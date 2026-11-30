@@ -16,10 +16,9 @@ CONF
 state=${XDG_RUNTIME_DIR}/dashlane-vault-state
 vault_state() { local s v; s=$(timeout 5 dcli status </dev/null 2>/dev/null) || return 0
   grep -q '^Locked: no' <<<"$s" && v=unlocked || v=locked; echo "$v" > "$state"; echo "$v"; }
-# The keychain keeps the vault unlocked across reboots. XDG_RUNTIME_DIR is wiped at logout and
-# shutdown, so a missing mark means a new session; a shell restart keeps it and doesn't relock.
-mark=$XDG_RUNTIME_DIR/dashlane-session
-[[ -e $mark ]] || { dashlane-lock --vault-only; : > "$mark"; }
+# The keychain keeps the vault unlocked across reboots and logouts: lock once per Hyprland start.
+# A shell restart keeps the mark and doesn't relock; a failed lock is retried on the next probe.
+mark=$XDG_RUNTIME_DIR/dashlane-session-${HYPRLAND_INSTANCE_SIGNATURE:-none}
 pkill -f "^hypridle -c $conf" 2>/dev/null   # an orphan from a watcher that was killed hard
 idle='' nap=''
 again=0; trap 'again=1' USR1
@@ -30,7 +29,9 @@ while true; do
     if command -v hypridle >/dev/null; then hypridle -c "$conf" >/dev/null 2>&1 & idle=$!
     else echo "dashlane-lock-watch: hypridle missing — the vault will NOT lock with the screen" >&2; fi
   fi
+  [[ -e $mark ]] || dashlane-lock --vault-only
   again=0; vault_state
+  [[ -e $mark || $(cat "$state" 2>/dev/null) != locked ]] || : > "$mark"
   (( again )) && continue   # lock/unlock signalled mid-probe: probe again
   sleep "${DASHLANE_STATE_POLL:-30}" & nap=$!; wait $nap; kill $nap 2>/dev/null
 done

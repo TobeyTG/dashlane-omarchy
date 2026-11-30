@@ -2,6 +2,7 @@
 # minimal dcli stand-in for tests: serves test/vault.json
 v="$(dirname "$0")/../vault.json"
 [[ -n ${DCLI_LOG:-} ]] && echo "$*" >> "$DCLI_LOG"
+[[ ${1:-} == lock && -n ${FAKE_LOCK_FAIL:-} ]] && { echo unlocked > "$FAKE_VAULT"; exit 1; }
 [[ ${1:-} == lock && -n ${FAKE_VAULT:-} ]] && { echo locked > "$FAKE_VAULT"; exit 0; }
 [[ ${1:-} == status ]] && { echo "Logged in: yes"; [[ -n ${DCLI_LOCKED:-} || $(cat "${FAKE_VAULT:-/dev/null}") == locked ]] && echo "Locked: yes" || echo "Locked: no"; exit 0; }
 if [[ -n ${DCLI_LOCKED:-} && ${DASHLANE_MASTER_PASSWORD:-} != right-pw ]]; then echo "error: Please enter your master password" >&2; exit 1; fi   # locked-vault mode
