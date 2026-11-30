@@ -62,7 +62,7 @@ rm -f "$evil" "$tmp3"; echo "menu titles quoted ok"
 echo "lock watcher ok"
 
 # a new session (boot, login) starts with the vault locked; a shell restart in the same session doesn't relock
-# shellcheck disable=SC2031
+# shellcheck disable=SC2030,SC2031
 (
   d=$(mktemp -d); export XDG_RUNTIME_DIR=$d FAKE_LOCKED=$d/state FAKE_VAULT=$d/vault DCLI_LOG=$d/dcli.log DASHLANE_STATE_POLL=60
   echo false > "$FAKE_LOCKED"; : > "$DCLI_LOG"
