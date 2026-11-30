@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$PWD/bin:$PWD/test/fake:$PATH"
 export DASHLANE_SHELL_JSON=/dev/null   # never read the dev machine's own shell.json
+unset HYPRLAND_INSTANCE_SIGNATURE         # the lock watcher keys its session mark on it
 tmp=$(mktemp); printf '{\n  "personal": {"icon":"","label":"Personal"}\n}\n' > "$tmp"
 DASHLANE_MENU_FILE=$tmp dashlane-menu-sync test/vault.json >/dev/null
 DASHLANE_MENU_FILE=$tmp dashlane-menu-sync test/vault.json >/dev/null   # idempotent
@@ -46,7 +47,7 @@ rm -f "$evil" "$tmp3"; echo "menu titles quoted ok"
 # shellcheck disable=SC2030  # each block sets its own env in a subshell on purpose
 (
   d=$(mktemp -d); export XDG_RUNTIME_DIR=$d FAKE_LOCKED=$d/state FAKE_VAULT=$d/vault DCLI_LOG=$d/dcli.log DASHLANE_STATE_POLL=60
-  echo false > "$FAKE_LOCKED"; : > "$DCLI_LOG"
+  echo false > "$FAKE_LOCKED"; : > "$DCLI_LOG"; : > "$d/dashlane-session-none"   # not a new session
   PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!
   trap 'kill $w 2>/dev/null || true; rm -rf "$d"' EXIT
   sleep 1.5; ! grep -q '^lock$' "$DCLI_LOG" || { echo "FAIL: vault locked while screen unlocked"; exit 1; }
@@ -60,6 +61,24 @@ rm -f "$evil" "$tmp3"; echo "menu titles quoted ok"
   [[ ! -e $d/dashlane-vault-state ]] || { echo "FAIL: stale state file left after the watcher stopped"; exit 1; }
 )
 echo "lock watcher ok"
+
+# a new session (boot, login) starts with the vault locked; a shell restart in the same session doesn't relock
+# shellcheck disable=SC2030,SC2031
+(
+  d=$(mktemp -d); export XDG_RUNTIME_DIR=$d FAKE_LOCKED=$d/state FAKE_VAULT=$d/vault DCLI_LOG=$d/dcli.log DASHLANE_STATE_POLL=60
+  echo false > "$FAKE_LOCKED"; : > "$DCLI_LOG"
+  trap 'kill $w 2>/dev/null || true; rm -rf "$d"' EXIT
+  for _ in 1 2; do PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true; done
+  [[ $(grep -c '^lock$' "$DCLI_LOG") == 1 ]] || { echo "FAIL: new session not locked exactly once"; exit 1; }
+  HYPRLAND_INSTANCE_SIGNATURE=next PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
+  [[ $(grep -c '^lock$' "$DCLI_LOG") == 2 ]] || { echo "FAIL: new Hyprland session (runtime dir kept) not locked"; exit 1; }
+  FAKE_LOCK_FAIL=1 HYPRLAND_INSTANCE_SIGNATURE=failing PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
+  [[ ! -e $d/dashlane-session-failing ]] || { echo "FAIL: session marked done although the lock failed"; exit 1; }
+  echo locked > "$d/dashlane-vault-state"   # stale, from a watcher killed hard; now dcli status fails too
+  FAKE_LOCK_FAIL=1 FAKE_STATUS_FAIL=1 HYPRLAND_INSTANCE_SIGNATURE=failing PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
+  [[ ! -e $d/dashlane-session-failing ]] || { echo "FAIL: session marked done from a stale state file"; exit 1; }
+)
+echo "session start lock ok"
 
 # icon templates use only Omarchy's icon colour roles (an unknown {{ key }} renders as nothing)
 bad=$(grep -ohE '\{\{ [a-z_]+ \}\}' assets/icons/*/*.svg.tpl | grep -vE '\{\{ icon_(main|main_end|shadow|paper|edge|body|mark|ink) \}\}' || true)
