@@ -74,6 +74,9 @@ echo "lock watcher ok"
   [[ $(grep -c '^lock$' "$DCLI_LOG") == 2 ]] || { echo "FAIL: new Hyprland session (runtime dir kept) not locked"; exit 1; }
   FAKE_LOCK_FAIL=1 HYPRLAND_INSTANCE_SIGNATURE=failing PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
   [[ ! -e $d/dashlane-session-failing ]] || { echo "FAIL: session marked done although the lock failed"; exit 1; }
+  echo locked > "$d/dashlane-vault-state"   # stale, from a watcher killed hard; now dcli status fails too
+  FAKE_LOCK_FAIL=1 FAKE_STATUS_FAIL=1 HYPRLAND_INSTANCE_SIGNATURE=failing PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
+  [[ ! -e $d/dashlane-session-failing ]] || { echo "FAIL: session marked done from a stale state file"; exit 1; }
 )
 echo "session start lock ok"
 

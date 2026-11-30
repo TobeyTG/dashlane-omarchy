@@ -14,7 +14,8 @@ general {
 CONF
 # dcli status costs ~0.6s: check every 30s and on USR1 (sent after lock/unlock). The file lets the app skip its own check.
 state=${XDG_RUNTIME_DIR}/dashlane-vault-state
-vault_state() { local s v; s=$(timeout 5 dcli status </dev/null 2>/dev/null) || return 0
+v=''   # this probe's result; empty when dcli status failed
+vault_state() { local s; v=''; s=$(timeout 5 dcli status </dev/null 2>/dev/null) || return 0
   grep -q '^Locked: no' <<<"$s" && v=unlocked || v=locked; echo "$v" > "$state"; echo "$v"; }
 # The keychain keeps the vault unlocked across reboots and logouts: lock once per Hyprland start.
 # A shell restart keeps the mark and doesn't relock; a failed lock is retried on the next probe.
@@ -31,7 +32,7 @@ while true; do
   fi
   [[ -e $mark ]] || dashlane-lock --vault-only
   again=0; vault_state
-  [[ -e $mark || $(cat "$state" 2>/dev/null) != locked ]] || : > "$mark"
+  [[ -e $mark || $v != locked ]] || : > "$mark"
   (( again )) && continue   # lock/unlock signalled mid-probe: probe again
   sleep "${DASHLANE_STATE_POLL:-30}" & nap=$!; wait $nap; kill $nap 2>/dev/null
 done
