@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.3.0...v0.4.0) (2026-12-03)
+
+
+### Features
+
+* **copy:** name the entry in the menu's copy notification ([#14](https://github.com/TobeyTG/dashlane-omarchy/issues/14)) ([567cf7d](https://github.com/TobeyTG/dashlane-omarchy/commit/567cf7d365318fb505421ac16269f9732d560065))
+* **lock:** lock the vault on boot and around suspend ([#15](https://github.com/TobeyTG/dashlane-omarchy/issues/15)) ([f5f5d03](https://github.com/TobeyTG/dashlane-omarchy/commit/f5f5d0372fd4e109ca02708c37e4d9a7bef92e60))
+
+
+### Bug Fixes
+
+* **copy:** detect --sensitive without a pipefail race ([bd4d4f3](https://github.com/TobeyTG/dashlane-omarchy/commit/bd4d4f31438ba086fd6d01adb312b8296a418016))
+* **security:** keep entry names out of history, report failed locks ([5e6ab26](https://github.com/TobeyTG/dashlane-omarchy/commit/5e6ab26238369115838d446012248ab1cc32c2f4))
+* **security:** never delay the screen lock on a failed-lock report ([3da37a4](https://github.com/TobeyTG/dashlane-omarchy/commit/3da37a4b80785dc0a007bc0e7797aee942225170))
+
 ## [0.3.0](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 
