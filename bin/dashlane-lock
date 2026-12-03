@@ -2,7 +2,14 @@
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: hypridle runs this with a minimal environment
 # Lock the Dashlane vault, then the screen. Use as hypridle lock_cmd / before_sleep_cmd.
 # --vault-only: skip the screen lock (used by dashlane-lock-watch).
-timeout 5 dcli lock </dev/null >/dev/null 2>&1 || true
+# A failed lock is loud: the vault stays unlocked. DASHLANE_LOCK_QUIET: the session-start retry loop in dashlane-lock-watch.
+rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 || rc=$?
+# dcli lock on an already-locked vault prompts for the master password and fails: not a failure
+(( rc )) && timeout 5 dcli status </dev/null 2>/dev/null | grep -q '^Locked: yes' && rc=0
+if (( rc )); then
+  echo "dashlane-lock: dcli lock failed ($rc) — the vault is still unlocked" >&2
+  [[ -n ${DASHLANE_LOCK_QUIET:-} ]] || notify-send -a Dashlane -u critical "Dashlane" "Could not lock the vault — it is still unlocked" 2>/dev/null || true
+fi
 pkill -f '^quickshell -p .*dashlane.qml' 2>/dev/null || true   # drop any revealed/loaded state
-[[ ${1:-} == --vault-only ]] && exit 0
+[[ ${1:-} == --vault-only ]] && exit "$rc"
 exec omarchy-system-lock "$@"

@@ -80,6 +80,19 @@ echo "lock watcher ok"
 )
 echo "session start lock ok"
 
+# a failed vault lock is reported (stderr, critical notification, exit code), unless the startup retry asks for quiet
+(
+  log=$(mktemp); vault=$(mktemp); export NOTIFY_LOG=$log FAKE_VAULT=$vault FAKE_LOCK_FAIL=1 PATH="$PWD/test/fake/lockwatch:$PATH"
+  dashlane-lock --vault-only 2>/dev/null && { echo "FAIL: failed lock exited 0"; exit 1; }
+  grep -q 'Could not lock' "$log" || { echo "FAIL: failed lock not notified"; exit 1; }
+  : > "$log"; DASHLANE_LOCK_QUIET=1 dashlane-lock --vault-only 2>/dev/null || true
+  [[ ! -s $log ]] || { echo "FAIL: quiet lock still notified"; exit 1; }
+  rm -f "$FAKE_VAULT"; unset FAKE_LOCK_FAIL FAKE_VAULT; DCLI_LOCKED=1 dashlane-lock --vault-only 2>/dev/null || { echo "FAIL: already-locked vault reported as a failed lock"; exit 1; }
+  [[ ! -s $log ]] || { echo "FAIL: already-locked vault notified"; exit 1; }
+  rm -f "$log"
+)
+echo "failed lock reported"
+
 # icon templates use only Omarchy's icon colour roles (an unknown {{ key }} renders as nothing)
 bad=$(grep -ohE '\{\{ [a-z_]+ \}\}' assets/icons/*/*.svg.tpl | grep -vE '\{\{ icon_(main|main_end|shadow|paper|edge|body|mark|ink) \}\}' || true)
 [[ -z $bad ]] || { echo "FAIL: unknown icon colour roles: $bad"; exit 1; }
@@ -167,6 +180,7 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
     echo '{"bar":{"center":[{"id":"tobeytg.dashlane","copyNotification":false}]}}' > "$cfg"
     printf 'x' | dashlane-copy --stdin password; [[ ! -s $log ]] || { echo "FAIL: copyNotification false still notified"; exit 1; }
     DASHLANE_SHELL_JSON=/dev/null; printf 'x' | dashlane-copy --stdin password GitHub; grep -q 'Copied password GitHub' "$log" || { echo "FAIL: no notification by default"; exit 1; }
+    grep -q -- '-e -- Copied password GitHub' "$log" || { echo "FAIL: copy notification not transient (entry name would land in history)"; exit 1; }
     rm -f "$log" "$cfg"
   )
   echo "copy notification ok"

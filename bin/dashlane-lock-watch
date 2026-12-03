@@ -31,7 +31,7 @@ while true; do
     if command -v hypridle >/dev/null; then hypridle -c "$conf" >/dev/null 2>&1 & idle=$!
     else echo "dashlane-lock-watch: hypridle missing — the vault will NOT lock with the screen" >&2; fi
   fi
-  [[ -e $mark ]] || dashlane-lock --vault-only
+  [[ -e $mark ]] || DASHLANE_LOCK_QUIET=1 dashlane-lock --vault-only   # retried every probe: don't notify each time
   again=0; vault_state
   [[ -e $mark || -z $sure ]] || : > "$mark"
   (( again )) && continue   # lock/unlock signalled mid-probe: probe again
