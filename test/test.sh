@@ -81,6 +81,7 @@ echo "lock watcher ok"
 echo "session start lock ok"
 
 # a failed vault lock is reported (stderr, critical notification, exit code), unless the startup retry asks for quiet
+# shellcheck disable=SC2030,SC2031  # each block sets its own env in a subshell on purpose
 (
   log=$(mktemp); vault=$(mktemp); export NOTIFY_LOG=$log FAKE_VAULT=$vault FAKE_LOCK_FAIL=1 PATH="$PWD/test/fake/lockwatch:$PATH"
   dashlane-lock --vault-only 2>/dev/null && { echo "FAIL: failed lock exited 0"; exit 1; }
