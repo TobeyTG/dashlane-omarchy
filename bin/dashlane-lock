@@ -11,14 +11,15 @@ report() {
   return 1
 }
 # In-flight work never outlives a lock. Vault lock and unlock (dashlane-unlock) take turns on one file
-# lock: an unlock already running finishes first, then this locks; one asked for meanwhile sees the
-# bumped epoch on its turn and never unlocks. Copies don't wait (dashlane-copy): they compare the
-# epoch, bumped before and after dcli lock, and withdraw anything they published.
+# lock. The epoch is bumped before waiting: an unlock already running finishes first, then this locks;
+# any unlock queued or asked for meanwhile sees the bump on its turn and never unlocks. No wait timeout:
+# each unlock holds the file lock at most ~32s (its dcli is killed). Copies don't wait (dashlane-copy):
+# they compare the epoch, bumped before and after dcli lock, and withdraw anything they published.
 rt=${XDG_RUNTIME_DIR:-$HOME/.cache}; epoch=$rt/dashlane-lock-epoch; bump() { date +%s%N > "$epoch" 2>/dev/null || true; }
 vault_lock() {
-  exec 9>"$rt/dashlane-vault.lock" 2>/dev/null || exec 9>/dev/null   # no lock file: lock uncoordinated, never skip
-  flock -w 35 9 || true   # past dcli p's own 30s timeout: lock anyway
-  bump; rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 9>&- || rc=1; bump
+  bump; exec 9>"$rt/dashlane-vault.lock" 2>/dev/null || exec 9>/dev/null   # no lock file: lock uncoordinated, never skip
+  flock 9 || true
+  rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 9>&- || rc=1; bump
   pkill -f '^quickshell -p .*dashlane.qml' 2>/dev/null || true   # drop any revealed/loaded state
   (( ! rc )) || report 9>&-
 }

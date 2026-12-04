@@ -128,6 +128,13 @@ echo "locked-vault paths fail cleanly"
   marked "$rt/mark"; (printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock) & u=$!
   sleep 0.5; touch "$rt/mark.go"; wait $u || rc=$?; wait $l
   if [[ $rc != 4 ]] || grep -q '^p ' "$log"; then echo "FAIL: unlock asked for during a lock unlocked (rc $rc)"; exit 1; fi
+  # a second unlock queued behind a running one, then a lock: whatever the turn order, the lock goes last
+  rm -f "$rt/mark" "$rt/mark.go"; : > "$log"
+  printf 'right-pw' | XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_HOLD=p dashlane-unlock & u=$!
+  marked "$rt/mark"; (printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock) & u2=$!
+  (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) & l=$!
+  sleep 0.5; touch "$rt/mark.go"; wait $u $u2 $l || true
+  [[ $(grep -v '^status' "$log" | tail -1) == lock ]] || { echo "FAIL: a queued unlock ran after the lock"; exit 1; }
   rm -rf "${rt:?}"
   ! grep -q 'right-pw' "$log" || { echo "FAIL: master password in dcli argv"; exit 1; }
   rm -f "$log"
