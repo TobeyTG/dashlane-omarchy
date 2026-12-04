@@ -82,29 +82,42 @@ Singleton {
   // older request is dropped instead of refilling the sidebar or landing under another entry.
   property int fieldReq: 0
   property int otpReq: 0
-  function clearSecrets() { root.fieldReq++; root.otpReq++; root.shownPassword = ""; root.otpCode = ""; root.otpShown = false; root.noteText = ""; pwTimer.stop(); noteTimer.stop() }
+  function clearSecrets() { root.fieldReq++; root.otpReq++; fielder.pending = ""; otpFetcher.pending = ""; root.shownPassword = ""; root.otpCode = ""; root.otpShown = false; root.noteText = ""; pwTimer.stop(); noteTimer.stop() }
   function closeSidebar() { root.sidebarOpen = false; root.clearSecrets() }
 
   // Two processes so a slow/looping OTP refresh can never block a password/note reveal.
-  Process { id: fielder; property string which; property string forId: ""; property int req: -1
+  // Each run prints "<request> <field> <entry id>" before the value, so a result is matched to the
+  // request, field and entry that started it even if it arrives late (Process.running turns true only once the
+  // child has started, so the running check alone can't rule out a second start in the same tick).
+  // A request made while a stale run is finishing waits in `pending` and starts when it exits.
+  Process { id: fielder; property int runReq: -1; property string pending: ""
     stdout: StdioCollector { onStreamFinished: {
-      var t = text.replace(/\n$/, "")
-      if (fielder.req !== root.fieldReq || !root.sidebarOpen || !root.selected || fielder.forId !== root.selected.id) return   // stale request: drop it
-      if (fielder.which === "password") { root.shownPassword = t; pwTimer.restart() }
-      else if (fielder.which === "note") { root.noteText = t; noteTimer.restart() }
-    } } }
-  Process { id: otpFetcher; property string forId: ""; property int req: -1
+      var r = root.splitReq(text)
+      if (r.req !== root.fieldReq || !root.sidebarOpen || !root.selected || r.id !== root.selected.id) return   // stale request: drop it
+      if (r.which === "password") { root.shownPassword = r.value; pwTimer.restart() }
+      else if (r.which === "note") { root.noteText = r.value; noteTimer.restart() }
+    } }
+    onExited: root.startPending(fielder) }
+  Process { id: otpFetcher; property int runReq: -1; property string pending: ""
     stdout: StdioCollector { onStreamFinished: {
-      if (otpFetcher.req !== root.otpReq || !root.otpShown || !root.sidebarOpen || !root.selected || otpFetcher.forId !== root.selected.id) return   // stale request: drop it
-      root.otpCode = text.replace(/\n$/, "") } } }
+      var r = root.splitReq(text)
+      if (r.req !== root.otpReq || r.which !== "otp" || !root.otpShown || !root.sidebarOpen || !root.selected || r.id !== root.selected.id) return   // stale request: drop it
+      root.otpCode = r.value } }
+    onExited: root.startPending(otpFetcher) }
+  function splitReq(t) {
+    var nl = t.indexOf("\n"), tag = nl < 0 ? [] : t.slice(0, nl).split(" ")   // Dashlane ids are GUIDs; one with a space fails closed (nothing shown)
+    return tag.length !== 3 ? { req: -1, which: "", id: "", value: "" } : { req: Number(tag[0]), which: tag[1], id: tag[2], value: t.slice(nl + 1).replace(/\n$/, "") }
+  }
+  function startPending(proc) { var w = proc.pending; proc.pending = ""; if (w) Qt.callLater(root.fetch, w) }
   function fetch(which) {
     if (!root.selected) return
-    if (which === "otp") { if (!otpFetcher.running) { otpFetcher.req = root.otpReq; otpFetcher.forId = root.selected.id; otpFetcher.command = ["dashlane-field", root.selected.id, "otp"]; otpFetcher.running = true } return }
-    if (fielder.running) return
-    fielder.which = which; fielder.forId = root.selected.id; fielder.req = root.fieldReq
-    fielder.command = ["dashlane-field", root.selected.id, which]; fielder.running = true
+    var proc = which === "otp" ? otpFetcher : fielder, req = which === "otp" ? root.otpReq : root.fieldReq
+    if (proc.running) { if (proc.runReq !== req) proc.pending = which; return }   // current one: let it finish
+    proc.runReq = req
+    proc.command = ["sh", "-c", 'printf "%s %s %s\\n" "$1" "$3" "$2"; exec dashlane-field "$2" "$3"', "sh", String(req), root.selected.id, which]
+    proc.running = true
   }
-  readonly property bool fetching: fielder.running
+  readonly property bool fetching: (fielder.running && fielder.runReq === root.fieldReq) || fielder.pending !== ""
   function togglePassword() {
     if (root.shownPassword) { root.fieldReq++; root.shownPassword = ""; pwTimer.stop() }
     else root.fetch("password")

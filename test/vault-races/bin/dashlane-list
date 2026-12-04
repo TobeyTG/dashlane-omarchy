@@ -1,0 +1,3 @@
+#!/bin/sh
+# two entries; the vault-races test needs nothing else
+echo '[{"id":"A","title":"Alpha","hasOtp":true,"hasNote":true},{"id":"B","title":"Beta","hasOtp":true}]'
