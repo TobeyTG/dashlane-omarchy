@@ -38,6 +38,11 @@ ShellRoot {
       [3000, function () { Vault.toggleNote() }],
       [100, function () { Vault.togglePassword() }],
       [3000, function () { check("hiding the password keeps the note reveal", Vault.noteText === "note-of-A" && Vault.shownPassword === "") }],
+      // and the reverse: hiding the note must not cancel a password reveal still in flight
+      [0, function () { Vault.closeSidebar(); Vault.select(e("A"), true); Vault.toggleNote() }],
+      [3000, function () { Vault.togglePassword() }],
+      [100, function () { Vault.toggleNote() }],
+      [3000, function () { check("hiding the note keeps the password reveal", Vault.shownPassword === "password-of-A" && Vault.noteText === "") }],
       // show, hide, show OTP before the first fetch ends: the code still arrives
       [0, function () { Vault.closeSidebar(); Vault.select(e("A"), true); Vault.toggleOtp() }],
       [100, function () { Vault.toggleOtp() }],
