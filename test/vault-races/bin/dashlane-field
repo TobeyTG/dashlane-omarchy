@@ -1,0 +1,4 @@
+#!/bin/sh
+# entry A answers slowly, so its result arrives after the test has moved on
+[ "$1" = A ] && sleep 1.2
+echo "$2-of-$1"

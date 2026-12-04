@@ -1,7 +1,8 @@
 import QtQuick
-import Quickshell
+import QtQuick.Controls as QQC
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Mini popup under the bar icon: search, ⏎ copies the password, ^L login, ^O OTP,
@@ -19,7 +20,7 @@ Panel {
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
   readonly property string binDir: pluginDir + "bin/"
   function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }   // shell-quote for bar.run()
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property var entries: []
@@ -70,6 +71,30 @@ Panel {
   property string unlockError: ""
   property string pendingPassword: ""
   onNeedsUnlockChanged: if (needsUnlock && opened) pw.forceActiveFocus(); else if (!needsUnlock && opened) search.forceActiveFocus()
+  // Paste never reads the clipboard inside the shared shell: Qt's native paste reads the whole
+  // selection synchronously. Paste keys and middle-click (the field's context menu is off) go to a
+  // helper that reads at most maximumLength bytes within 2s instead.
+  // A paste belongs to the opening and the field state (text, cursor, selection) it was asked in:
+  // closing the popup, editing the field or changing its selection before the read returns drops it.
+  property int pasteGen: 0
+  onOpenedChanged: pasteGen++
+  Process { id: paster; property var target: null; property string got: ""; property int gen: -1; property string stateAt: ""
+    stdout: StdioCollector { onStreamFinished: paster.got = text }   // fires before onExited
+    onExited: function (code) {
+      var f = paster.target, t = paster.got.split(/\r?\n/)[0], at = paster.stateAt
+      paster.target = null; paster.got = ""; paster.stateAt = ""   // stateAt holds the field's text: the master password, for pw
+      // 0, or 141 when head stopped reading at the cap; a timeout or failed read leaves the field as it was
+      if (code !== 0 || !t || !f || !f.visible || !f.enabled || !f.activeFocus) return
+      if (paster.gen !== root.pasteGen || root.fieldState(f) !== at) return
+      if (f.selectedText) f.remove(f.selectionStart, f.selectionEnd)
+      f.insert(f.cursorPosition, t.slice(0, Math.max(0, f.maximumLength - f.text.length))) } }
+  function fieldState(f) { return JSON.stringify([f.text, f.cursorPosition, f.selectionStart, f.selectionEnd]) }   // text, cursor and selection
+  function paste(field, primary) {
+    if (paster.running) return
+    paster.target = field; paster.gen = root.pasteGen; paster.stateAt = root.fieldState(field)
+    paster.command = ["bash", "-c", 'timeout 2 wl-paste -n ' + (primary ? "-p " : "") + '-t text 2>/dev/null | head -c "$1"; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || [ "$s" = 141 ]', "bash", String(field.maximumLength)]
+    paster.running = true
+  }
   function unlock(p) { if (!p || unlocker.running) return; unlockError = ""; pendingPassword = p; unlocker.running = true }
   Process { id: unlocker; command: [root.binDir + "dashlane-unlock"]; stdinEnabled: true
     onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
@@ -114,6 +139,7 @@ Panel {
 
       TextField {
         id: pw
+        maximumLength: 1024
         visible: root.needsUnlock
         width: parent.width
         password: true
@@ -121,9 +147,12 @@ Panel {
         placeholderText: unlocker.running ? "Unlocking…" : "Master password"
         foreground: root.fg
         font.family: root.fontFamily
+        QQC.ContextMenu.menu: null   // Qt 6.9+ field menu: its Paste would bypass the bounded helper
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton; onPressed: { parent.forceActiveFocus(); root.paste(parent, true) } }
         Keys.onPressed: function (ev) {
           ev.accepted = true
-          if (ev.key === Qt.Key_Escape) root.close()
+          if (ev.matches(StandardKey.Paste)) root.paste(pw, false)
+          else if (ev.key === Qt.Key_Escape) root.close()
           else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
             if (ev.modifiers & Qt.ControlModifier) root.openApp(); else { root.unlock(text); text = "" } }
           else ev.accepted = false
@@ -132,6 +161,7 @@ Panel {
 
       TextField {
         id: search
+        maximumLength: 256
         visible: !root.needsUnlock
         width: parent.width
         placeholderText: loader.running && !root.entries.length ? "Loading…" : "Search"
@@ -139,10 +169,13 @@ Panel {
         foreground: root.fg
         font.family: root.fontFamily
         onTextChanged: root.cursor = 0
+        QQC.ContextMenu.menu: null   // Qt 6.9+ field menu: its Paste would bypass the bounded helper
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton; onPressed: { parent.forceActiveFocus(); root.paste(parent, true) } }
         Keys.onPressed: function (ev) {
           var ctrl = ev.modifiers & Qt.ControlModifier
           ev.accepted = true
-          if (ev.key === Qt.Key_Escape) root.close()
+          if (ev.matches(StandardKey.Paste)) root.paste(search, false)
+          else if (ev.key === Qt.Key_Escape) root.close()
           else if (ev.key === Qt.Key_Down) root.cursor = Math.min(root.cursor + 1, root.filtered.length - 1)
           else if (ev.key === Qt.Key_Up) root.cursor = Math.max(root.cursor - 1, 0)
           else if (ctrl && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter)) root.openApp()   // before the plain ⏎ branch
@@ -153,9 +186,9 @@ Panel {
         }
       }
 
-      Text { visible: root.setupDone && idleCheck.exitCode !== 0; width: parent.width; wrapMode: Text.Wrap; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
+      Text { visible: root.setupDone && idleCheck.exitCode !== 0; width: parent.width; wrapMode: Text.Wrap; color: Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
         text: "Vault won't lock with the screen. Install hypridle: sudo pacman -S hypridle" }
-      Text { visible: !!root.unlockError; text: root.unlockError; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
+      Text { visible: !!root.unlockError; text: root.unlockError; color: Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
       Button { visible: root.locked && !root.setupDone; text: "Finish setup"; onClicked: root.finishSetup() }
 
       Repeater {
@@ -164,11 +197,11 @@ Panel {
           required property var modelData
           required property int index
           width: column.width; height: Style.space(40); radius: Style.space(8)
-          color: index === root.cursor ? Style.selectedFillFor(root.fg, Color.accent) : (rowHover.hovered ? Style.hoverFillFor(root.fg, Color.accent) : "transparent")
+          color: index === root.cursor ? Style.selectedFillFor(root.fg, Commons.Color.accent) : (rowHover.hovered ? Style.hoverFillFor(root.fg, Commons.Color.accent) : "transparent")
           HoverHandler { id: rowHover; onHoveredChanged: if (hovered) root.cursor = index }
           TapHandler { onTapped: { root.cursor = index; root.copy("password") } }
           Row { anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(10); spacing: Style.space(10)
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "󰌾"; color: Color.accent; font.family: root.fontFamily; font.pixelSize: Style.font.caption + 2 }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: "󰌾"; color: Commons.Color.accent; font.family: root.fontFamily; font.pixelSize: Style.font.caption + 2 }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - Style.space(30); spacing: 0
               Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.name(modelData); color: root.fg; font.family: root.fontFamily; font.pixelSize: Style.font.caption + 2 }
               Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: [modelData.login || modelData.email, root.host(modelData)].filter(Boolean).join(" · "); color: Qt.darker(root.fg, 1.5); font.family: root.fontFamily; font.pixelSize: Style.font.caption } }
@@ -180,7 +213,7 @@ Panel {
       PanelSeparator { width: parent.width }
       Row { width: parent.width; spacing: Style.space(8)
         Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - openBtn.width - Style.space(8); elide: Text.ElideRight
-          text: root.toast || "⏎ password  ^L login  ^O otp  ^⏎ app"; color: root.toast ? Color.accent : Qt.darker(root.fg, 1.5); font.family: root.fontFamily; font.pixelSize: Style.font.caption }
+          text: root.toast || "⏎ password  ^L login  ^O otp  ^⏎ app"; color: root.toast ? Commons.Color.accent : Qt.darker(root.fg, 1.5); font.family: root.fontFamily; font.pixelSize: Style.font.caption }
         Button { id: openBtn; text: "Open app"; onClicked: root.openApp() }
       }
     }

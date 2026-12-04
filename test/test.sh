@@ -161,7 +161,8 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   DCLI_LOCKED=1 timeout 60 dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?
   [[ $rc == 3 ]] || { echo "FAIL: locked copy exited $rc, not 3"; exit 1; }
   (( SECONDS - start < 10 )) || { echo "FAIL: locked copy took too long"; exit 1; }
-  [[ -z "$(wl-paste -n 2>/dev/null || true)" ]] || { echo "FAIL: locked copy touched the clipboard"; exit 1; }
+  # not "empty": on a live desktop a clipboard manager may restore an older entry after --clear
+  [[ "$(wl-paste -n 2>/dev/null || true)" != *x-secret* ]] || { echo "FAIL: locked copy put a secret on the clipboard"; exit 1; }
   echo "locked copy exits 3, clipboard untouched"
   dashlane-copy aaa password >/dev/null 2>&1 &
   sleep 0.5
@@ -185,4 +186,17 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
     rm -f "$log" "$cfg"
   )
   echo "copy notification ok"
+fi
+
+# app/Vault.qml: late reveal results are bound to their request (headless quickshell; skipped without it)
+# shellcheck disable=SC2031  # PATH set in earlier subshells on purpose; this block uses the outer one
+if command -v quickshell >/dev/null; then
+  vt=$(mktemp -d); cp test/vault-races/shell.qml app/Vault.qml "$vt"/; mkdir -p "$vt/run"; chmod 700 "$vt/run"
+  out=$(env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="$vt/run" PATH="$PWD/test/vault-races/bin:$PATH" \
+    timeout 60 quickshell -p "$vt/shell.qml" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -oE '(PASS|FAIL) .*|DONE fails=[0-9]+')
+  rm -r "${vt:?}"
+  grep -q '^DONE fails=0$' <<<"$out" || { echo "FAIL: vault reveal races"; grep -v '^PASS' <<<"$out"; exit 1; }
+  echo "vault reveal races ok"
+else
+  echo "vault reveal races skipped (no quickshell)"
 fi
