@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.0...v0.4.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **bar:** Omarchy 4.5+ / Qt 6.12 compatibility, bind reveals, bound paste ([#18](https://github.com/TobeyTG/dashlane-omarchy/issues/18)) ([e26852a](https://github.com/TobeyTG/dashlane-omarchy/commit/e26852a8cbb810360da432c58cf72b0b3705a62d))
+
 ## [0.4.0](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.3.0...v0.4.0) (2026-12-03)
 
 
