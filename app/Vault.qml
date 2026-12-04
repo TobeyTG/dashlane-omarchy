@@ -78,34 +78,40 @@ Singleton {
     if (root.selected !== entry) { root.selected = entry; root.clearSecrets() }
     if (open && entry) root.sidebarOpen = true
   }
-  function clearSecrets() { root.shownPassword = ""; root.otpCode = ""; root.otpShown = false; root.noteText = ""; pwTimer.stop(); noteTimer.stop() }
+  // Every clear (entry change, close, hide, lock) bumps these: a fetch still in flight for an
+  // older request is dropped instead of refilling the sidebar or landing under another entry.
+  property int fieldReq: 0
+  property int otpReq: 0
+  function clearSecrets() { root.fieldReq++; root.otpReq++; root.shownPassword = ""; root.otpCode = ""; root.otpShown = false; root.noteText = ""; pwTimer.stop(); noteTimer.stop() }
   function closeSidebar() { root.sidebarOpen = false; root.clearSecrets() }
 
   // Two processes so a slow/looping OTP refresh can never block a password/note reveal.
-  Process { id: fielder; property string which; property string forId: ""; property int gen: 0; onStarted: gen = root.lockGen
+  Process { id: fielder; property string which; property string forId: ""; property int req: -1
     stdout: StdioCollector { onStreamFinished: {
       var t = text.replace(/\n$/, "")
-      if (fielder.gen !== root.lockGen || !root.selected || fielder.forId !== root.selected.id) return   // locked or selection moved on: drop it
+      if (fielder.req !== root.fieldReq || !root.sidebarOpen || !root.selected || fielder.forId !== root.selected.id) return   // stale request: drop it
       if (fielder.which === "password") { root.shownPassword = t; pwTimer.restart() }
       else if (fielder.which === "note") { root.noteText = t; noteTimer.restart() }
     } } }
-  Process { id: otpFetcher; property int gen: 0; onStarted: gen = root.lockGen
-    stdout: StdioCollector { onStreamFinished: if (otpFetcher.gen === root.lockGen) root.otpCode = text.replace(/\n$/, "") } }
+  Process { id: otpFetcher; property string forId: ""; property int req: -1
+    stdout: StdioCollector { onStreamFinished: {
+      if (otpFetcher.req !== root.otpReq || !root.otpShown || !root.sidebarOpen || !root.selected || otpFetcher.forId !== root.selected.id) return   // stale request: drop it
+      root.otpCode = text.replace(/\n$/, "") } } }
   function fetch(which) {
     if (!root.selected) return
-    if (which === "otp") { if (!otpFetcher.running) { otpFetcher.command = ["dashlane-field", root.selected.id, "otp"]; otpFetcher.running = true } return }
+    if (which === "otp") { if (!otpFetcher.running) { otpFetcher.req = root.otpReq; otpFetcher.forId = root.selected.id; otpFetcher.command = ["dashlane-field", root.selected.id, "otp"]; otpFetcher.running = true } return }
     if (fielder.running) return
-    fielder.which = which; fielder.forId = root.selected.id
+    fielder.which = which; fielder.forId = root.selected.id; fielder.req = root.fieldReq
     fielder.command = ["dashlane-field", root.selected.id, which]; fielder.running = true
   }
   readonly property bool fetching: fielder.running
   function togglePassword() {
-    if (root.shownPassword) { root.shownPassword = ""; pwTimer.stop() }
+    if (root.shownPassword) { root.fieldReq++; root.shownPassword = ""; pwTimer.stop() }
     else root.fetch("password")
   }
-  function toggleNote() { if (root.noteText) root.noteText = ""; else root.fetch("note") }
+  function toggleNote() { if (root.noteText) { root.fieldReq++; root.noteText = "" } else root.fetch("note") }
   Timer { id: noteTimer; interval: 60000; onTriggered: root.noteText = "" }   // notes are read, not glanced at: 60s
-  function toggleOtp() { if (root.otpShown) { root.otpShown = false; root.otpCode = "" } else { root.otpShown = true; root.fetch("otp") } }
+  function toggleOtp() { if (root.otpShown) { root.otpReq++; root.otpShown = false; root.otpCode = "" } else { root.otpShown = true; root.fetch("otp") } }
   property bool otpShown: false
   function reveal(entry) { root.select(entry, true); root.togglePassword() }
   Timer { id: pwTimer; interval: 10000; onTriggered: root.shownPassword = "" }
