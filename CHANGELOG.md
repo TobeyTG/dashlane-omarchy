@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.1...v0.4.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **security:** a lock beats unlocks and copies already in flight ([#20](https://github.com/TobeyTG/dashlane-omarchy/issues/20)) ([72b9872](https://github.com/TobeyTG/dashlane-omarchy/commit/72b98728684759892643c43385d9e8c078e7ef32))
+
 ## [0.4.1](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.0...v0.4.1) (2026-12-04)
 
 
