@@ -74,18 +74,18 @@ Panel {
   // Paste never reads the clipboard inside the shared shell: Qt's native paste reads the whole
   // selection synchronously. Paste keys and middle-click (the field's context menu is off) go to a
   // helper that reads at most maximumLength bytes within 2s instead.
-  Process { id: paster; property var target: null
-    stdout: StdioCollector { onStreamFinished: {
-      var f = paster.target; paster.target = null
-      if (!f || !f.visible || !f.enabled || !f.activeFocus) return
-      var t = text.split(/\r?\n/)[0]
-      if (!t) return   // timed out or no text: keep the field (and its selection) as it was
+  Process { id: paster; property var target: null; property string got: ""
+    stdout: StdioCollector { onStreamFinished: paster.got = text }   // fires before onExited
+    onExited: function (code) {
+      var f = paster.target, t = paster.got.split(/\r?\n/)[0]; paster.target = null; paster.got = ""
+      // 0, or 141 when head stopped reading at the cap; a timeout or failed read leaves the field as it was
+      if (code !== 0 || !t || !f || !f.visible || !f.enabled || !f.activeFocus) return
       if (f.selectedText) f.remove(f.selectionStart, f.selectionEnd)
-      f.insert(f.cursorPosition, t.slice(0, Math.max(0, f.maximumLength - f.text.length))) } } }
+      f.insert(f.cursorPosition, t.slice(0, Math.max(0, f.maximumLength - f.text.length))) } }
   function paste(field, primary) {
     if (paster.running) return
     paster.target = field
-    paster.command = ["sh", "-c", "timeout 2 wl-paste -n " + (primary ? "-p " : "") + "-t text 2>/dev/null | head -c " + field.maximumLength]
+    paster.command = ["bash", "-c", 'timeout 2 wl-paste -n ' + (primary ? "-p " : "") + '-t text 2>/dev/null | head -c "$1"; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || [ "$s" = 141 ]', "bash", String(field.maximumLength)]
     paster.running = true
   }
   function unlock(p) { if (!p || unlocker.running) return; unlockError = ""; pendingPassword = p; unlocker.running = true }
