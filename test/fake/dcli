@@ -2,6 +2,8 @@
 # minimal dcli stand-in for tests: serves test/vault.json
 v="$(dirname "$0")/../vault.json"
 [[ -n ${DCLI_LOG:-} ]] && echo "$*" >> "$DCLI_LOG"
+# race tests: FAKE_HOLD=<command> parks that call mid-flight: touch $FAKE_MARK, wait (bounded) for $FAKE_MARK.go
+[[ -n ${FAKE_HOLD:-} && ${1:-} == "$FAKE_HOLD" ]] && { touch "$FAKE_MARK"; for _ in $(seq 1 200); do [[ -e $FAKE_MARK.go ]] && break; sleep 0.05; done; }
 [[ ${1:-} == lock && -n ${FAKE_LOCK_FAIL:-} ]] && { echo unlocked > "$FAKE_VAULT"; exit 1; }
 [[ ${1:-} == lock && -n ${FAKE_VAULT:-} ]] && { echo locked > "$FAKE_VAULT"; exit 0; }
 [[ ${1:-} == status && -n ${FAKE_STATUS_FAIL:-} ]] && exit 1

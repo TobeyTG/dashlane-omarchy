@@ -63,7 +63,7 @@ Singleton {
     onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
     onExited: function (code) { stdinEnabled = true
       if (code === 0) { root.unlockError = ""; root.reload() }
-      else root.unlockError = "Wrong password" } }
+      else root.unlockError = code === 4 ? "Locked again meanwhile — try again" : "Wrong password" } }
   function unlock(pw) { if (!pw || unlocker.running) return; root.unlockError = ""; root.pendingPassword = pw; unlocker.running = true }
   // probe: re-run the loader without touching locked/status, so the locked view doesn't flicker
   Timer { running: root.locked && root.loggingIn; interval: 3000; repeat: true; onTriggered: { loader.running = false; loader.running = true } }
