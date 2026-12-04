@@ -113,6 +113,16 @@ echo "locked-vault paths fail cleanly"
   printf 'right-pw\n' | dashlane-unlock || { echo "FAIL: password with newline did not unlock"; exit 1; }
   printf 'wrong' | dashlane-unlock && { echo "FAIL: wrong password unlocked"; exit 1; }
   dashlane-unlock </dev/null && { echo "FAIL: empty password unlocked"; exit 1; }
+  # a lock while the unlock runs wins: the unlock relocks and exits 4
+  rt=$(mktemp -d); : > "$log"; rc=0
+  (sleep 0.5; PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) &
+  printf 'right-pw' | PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_P_DELAY=1 dashlane-unlock || rc=$?; wait
+  [[ $rc == 4 && $(grep -c '^lock$' "$log") == 2 ]] || { echo "FAIL: unlock in flight survived a lock (rc $rc)"; exit 1; }
+  # an unlock that finishes while dcli lock runs (its check passes): the lock locks again
+  : > "$log"; (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_LOCK_DELAY=1 dashlane-lock --vault-only 2>/dev/null) &
+  sleep 0.4; printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock || { echo "FAIL: unlock during a running lock failed"; exit 1; }; wait
+  [[ $(grep -c '^lock$' "$log") == 2 ]] || { echo "FAIL: unlock that landed during dcli lock left the vault unlocked"; exit 1; }
+  rm -rf "${rt:?}"
   ! grep -q 'right-pw' "$log" || { echo "FAIL: master password in dcli argv"; exit 1; }
   rm -f "$log"
 )
@@ -172,6 +182,14 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   wait; clip_is() { for _ in $(seq 1 20); do [[ "$(wl-paste -n 2>/dev/null)" == "$1" ]] && return; sleep 0.1; done; return 1; }   # wl-copy forks; give its server a moment
   clip_is x-secret-aaa || { echo "FAIL: clipboard"; exit 1; }
   echo "copy ok (secret only in clipboard, not in argv)"
+  # a lock while the copy fetches: nothing reaches the clipboard, exit 3
+  rt=$(mktemp -d); wl-copy --clear; rc=0
+  # shellcheck disable=SC2031  # PATH set for this one lock run only
+  (sleep 0.5; PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) &
+  XDG_RUNTIME_DIR=$rt FAKE_P_DELAY=1 dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?; wait
+  [[ $rc == 3 ]] || { echo "FAIL: copy in flight exited $rc after a lock, not 3"; exit 1; }
+  sleep 0.3; [[ "$(wl-paste -n 2>/dev/null || true)" != *x-secret* ]] || { echo "FAIL: copy in flight published after a lock"; exit 1; }
+  rm -rf "${rt:?}"; echo "lock beats in-flight copy"
   printf 'x-secret-stdin' | dashlane-copy --quiet --stdin password >/dev/null 2>&1
   clip_is x-secret-stdin || { echo "FAIL: stdin copy"; exit 1; }
   echo "stdin copy ok"

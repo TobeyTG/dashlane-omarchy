@@ -2,10 +2,12 @@
 # minimal dcli stand-in for tests: serves test/vault.json
 v="$(dirname "$0")/../vault.json"
 [[ -n ${DCLI_LOG:-} ]] && echo "$*" >> "$DCLI_LOG"
+[[ ${1:-} == lock && -n ${FAKE_LOCK_DELAY:-} ]] && sleep "$FAKE_LOCK_DELAY"   # a lock still running
 [[ ${1:-} == lock && -n ${FAKE_LOCK_FAIL:-} ]] && { echo unlocked > "$FAKE_VAULT"; exit 1; }
 [[ ${1:-} == lock && -n ${FAKE_VAULT:-} ]] && { echo locked > "$FAKE_VAULT"; exit 0; }
 [[ ${1:-} == status && -n ${FAKE_STATUS_FAIL:-} ]] && exit 1
 [[ ${1:-} == status ]] && { echo "Logged in: yes"; [[ -n ${DCLI_LOCKED:-} || $(cat "${FAKE_VAULT:-/dev/null}") == locked ]] && echo "Locked: yes" || echo "Locked: no"; exit 0; }
+[[ ${1:-} == p && -n ${FAKE_P_DELAY:-} ]] && sleep "$FAKE_P_DELAY"   # an unlock/fetch still in flight
 if [[ -n ${DCLI_LOCKED:-} && ${DASHLANE_MASTER_PASSWORD:-} != right-pw ]]; then echo "error: Please enter your master password" >&2; exit 1; fi   # locked-vault mode
 id=""; field=password; out=json
 for a in "$@"; do case $a in id=*) id=${a#id=};; console|json|clipboard) out=$a;; password|login|email|otp) field=$a;; esac; done
