@@ -74,22 +74,24 @@ Panel {
   // Paste never reads the clipboard inside the shared shell: Qt's native paste reads the whole
   // selection synchronously. Paste keys and middle-click (the field's context menu is off) go to a
   // helper that reads at most maximumLength bytes within 2s instead.
-  // A paste belongs to the opening and the field state it was asked in: closing the popup or editing
-  // the field before the read returns drops it.
+  // A paste belongs to the opening and the field state (text, cursor, selection) it was asked in:
+  // closing the popup, editing the field or changing its selection before the read returns drops it.
   property int pasteGen: 0
   onOpenedChanged: pasteGen++
-  Process { id: paster; property var target: null; property string got: ""; property int gen: -1; property string textAt: ""; property int cursorAt: -1
+  Process { id: paster; property var target: null; property string got: ""; property int gen: -1; property string stateAt: ""
     stdout: StdioCollector { onStreamFinished: paster.got = text }   // fires before onExited
     onExited: function (code) {
-      var f = paster.target, t = paster.got.split(/\r?\n/)[0]; paster.target = null; paster.got = ""
+      var f = paster.target, t = paster.got.split(/\r?\n/)[0], at = paster.stateAt
+      paster.target = null; paster.got = ""; paster.stateAt = ""   // stateAt holds the field's text: the master password, for pw
       // 0, or 141 when head stopped reading at the cap; a timeout or failed read leaves the field as it was
       if (code !== 0 || !t || !f || !f.visible || !f.enabled || !f.activeFocus) return
-      if (paster.gen !== root.pasteGen || f.text !== paster.textAt || f.cursorPosition !== paster.cursorAt) return
+      if (paster.gen !== root.pasteGen || root.fieldState(f) !== at) return
       if (f.selectedText) f.remove(f.selectionStart, f.selectionEnd)
       f.insert(f.cursorPosition, t.slice(0, Math.max(0, f.maximumLength - f.text.length))) } }
+  function fieldState(f) { return JSON.stringify([f.text, f.cursorPosition, f.selectionStart, f.selectionEnd]) }   // text, cursor and selection
   function paste(field, primary) {
     if (paster.running) return
-    paster.target = field; paster.gen = root.pasteGen; paster.textAt = field.text; paster.cursorAt = field.cursorPosition
+    paster.target = field; paster.gen = root.pasteGen; paster.stateAt = root.fieldState(field)
     paster.command = ["bash", "-c", 'timeout 2 wl-paste -n ' + (primary ? "-p " : "") + '-t text 2>/dev/null | head -c "$1"; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || [ "$s" = 141 ]', "bash", String(field.maximumLength)]
     paster.running = true
   }
