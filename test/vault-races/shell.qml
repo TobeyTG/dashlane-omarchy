@@ -33,6 +33,16 @@ ShellRoot {
       [0, function () { Vault.select(e("A"), true); Vault.toggleOtp() }],
       [100, function () { Vault.toggleOtp() }],
       [3000, function () { check("hidden OTP not refilled", Vault.otpCode === "" && !Vault.otpShown) }],
+      // hiding the password must not cancel a note reveal still in flight
+      [0, function () { Vault.closeSidebar(); Vault.reveal(e("A")) }],
+      [3000, function () { Vault.toggleNote() }],
+      [100, function () { Vault.togglePassword() }],
+      [3000, function () { check("hiding the password keeps the note reveal", Vault.noteText === "note-of-A" && Vault.shownPassword === "") }],
+      // show, hide, show OTP before the first fetch ends: the code still arrives
+      [0, function () { Vault.closeSidebar(); Vault.select(e("A"), true); Vault.toggleOtp() }],
+      [100, function () { Vault.toggleOtp() }],
+      [100, function () { Vault.toggleOtp() }],
+      [4000, function () { check("OTP shown after show/hide/show", Vault.otpShown && Vault.otpCode === "otp-of-A") }],
       // locking drops a late result
       [0, function () { Vault.select(e("A"), true); Vault.togglePassword() }],
       [100, function () { Vault.lockedNow() }],

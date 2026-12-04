@@ -78,11 +78,12 @@ Singleton {
     if (root.selected !== entry) { root.selected = entry; root.clearSecrets() }
     if (open && entry) root.sidebarOpen = true
   }
-  // Every clear (entry change, close, hide, lock) bumps these: a fetch still in flight for an
-  // older request is dropped instead of refilling the sidebar or landing under another entry.
-  property int fieldReq: 0
-  property int otpReq: 0
-  function clearSecrets() { root.fieldReq++; root.otpReq++; fielder.pending = ""; otpFetcher.pending = ""; root.shownPassword = ""; root.otpCode = ""; root.otpShown = false; root.noteText = ""; pwTimer.stop(); noteTimer.stop() }
+  // One request counter per field. A clear (entry change, close, lock) bumps all three, hiding a
+  // field bumps only its own: a fetch still in flight for an older request is dropped instead of
+  // refilling the sidebar or landing under another entry, and never cancels another field's reveal.
+  property var req: ({ password: 0, note: 0, otp: 0 })
+  function bump(which) { var r = Object.assign({}, root.req); r[which]++; root.req = r; var p = which === "otp" ? otpFetcher : fielder; if (p.pending === which) p.pending = "" }
+  function clearSecrets() { root.bump("password"); root.bump("note"); root.bump("otp"); root.shownPassword = ""; root.otpCode = ""; root.otpShown = false; root.noteText = ""; pwTimer.stop(); noteTimer.stop() }
   function closeSidebar() { root.sidebarOpen = false; root.clearSecrets() }
 
   // Two processes so a slow/looping OTP refresh can never block a password/note reveal.
@@ -90,18 +91,18 @@ Singleton {
   // request, field and entry that started it even if it arrives late (Process.running turns true only once the
   // child has started, so the running check alone can't rule out a second start in the same tick).
   // A request made while a stale run is finishing waits in `pending` and starts when it exits.
-  Process { id: fielder; property int runReq: -1; property string pending: ""
+  Process { id: fielder; property int runReq: -1; property string runWhich: ""; property string pending: ""
     stdout: StdioCollector { onStreamFinished: {
       var r = root.splitReq(text)
-      if (r.req !== root.fieldReq || !root.sidebarOpen || !root.selected || r.id !== root.selected.id) return   // stale request: drop it
+      if (r.req !== root.req[r.which] || !root.sidebarOpen || !root.selected || r.id !== root.selected.id) return   // stale request: drop it
       if (r.which === "password") { root.shownPassword = r.value; pwTimer.restart() }
       else if (r.which === "note") { root.noteText = r.value; noteTimer.restart() }
     } }
     onExited: root.startPending(fielder) }
-  Process { id: otpFetcher; property int runReq: -1; property string pending: ""
+  Process { id: otpFetcher; property int runReq: -1; property string runWhich: ""; property string pending: ""
     stdout: StdioCollector { onStreamFinished: {
       var r = root.splitReq(text)
-      if (r.req !== root.otpReq || r.which !== "otp" || !root.otpShown || !root.sidebarOpen || !root.selected || r.id !== root.selected.id) return   // stale request: drop it
+      if (r.which !== "otp" || r.req !== root.req.otp || !root.otpShown || !root.sidebarOpen || !root.selected || r.id !== root.selected.id) return   // stale request: drop it
       root.otpCode = r.value } }
     onExited: root.startPending(otpFetcher) }
   function splitReq(t) {
@@ -111,20 +112,20 @@ Singleton {
   function startPending(proc) { var w = proc.pending; proc.pending = ""; if (w) Qt.callLater(root.fetch, w) }
   function fetch(which) {
     if (!root.selected) return
-    var proc = which === "otp" ? otpFetcher : fielder, req = which === "otp" ? root.otpReq : root.fieldReq
-    if (proc.running) { if (proc.runReq !== req) proc.pending = which; return }   // current one: let it finish
-    proc.runReq = req
+    var proc = which === "otp" ? otpFetcher : fielder, req = root.req[which]
+    if (proc.running) { if (proc.runWhich !== which || proc.runReq !== req) proc.pending = which; return }   // this very request: let it finish
+    proc.runReq = req; proc.runWhich = which
     proc.command = ["sh", "-c", 'printf "%s %s %s\\n" "$1" "$3" "$2"; exec dashlane-field "$2" "$3"', "sh", String(req), root.selected.id, which]
     proc.running = true
   }
-  readonly property bool fetching: (fielder.running && fielder.runReq === root.fieldReq) || fielder.pending !== ""
+  readonly property bool fetching: (fielder.running && fielder.runReq === root.req[fielder.runWhich]) || fielder.pending !== ""
   function togglePassword() {
-    if (root.shownPassword) { root.fieldReq++; root.shownPassword = ""; pwTimer.stop() }
+    if (root.shownPassword) { root.bump("password"); root.shownPassword = ""; pwTimer.stop() }
     else root.fetch("password")
   }
-  function toggleNote() { if (root.noteText) { root.fieldReq++; root.noteText = "" } else root.fetch("note") }
+  function toggleNote() { if (root.noteText) { root.bump("note"); root.noteText = "" } else root.fetch("note") }
   Timer { id: noteTimer; interval: 60000; onTriggered: root.noteText = "" }   // notes are read, not glanced at: 60s
-  function toggleOtp() { if (root.otpShown) { root.otpReq++; root.otpShown = false; root.otpCode = "" } else { root.otpShown = true; root.fetch("otp") } }
+  function toggleOtp() { if (root.otpShown) { root.bump("otp"); root.otpShown = false; root.otpCode = "" } else { root.otpShown = true; root.fetch("otp") } }
   property bool otpShown: false
   function reveal(entry) { root.select(entry, true); root.togglePassword() }
   Timer { id: pwTimer; interval: 10000; onTriggered: root.shownPassword = "" }
