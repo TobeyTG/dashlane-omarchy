@@ -70,6 +70,21 @@ Panel {
   property string unlockError: ""
   property string pendingPassword: ""
   onNeedsUnlockChanged: if (needsUnlock && opened) pw.forceActiveFocus(); else if (!needsUnlock && opened) search.forceActiveFocus()
+  // Paste never reads the clipboard inside the shared shell: Qt's native paste reads the whole
+  // selection synchronously. A helper reads at most maximumLength bytes within 2s instead.
+  Process { id: paster; property var target: null
+    stdout: StdioCollector { onStreamFinished: {
+      var f = paster.target; paster.target = null
+      if (!f || !f.visible || !f.enabled || !f.activeFocus) return
+      var t = text.split(/\r?\n/)[0]
+      if (f.selectedText) f.remove(f.selectionStart, f.selectionEnd)
+      f.insert(f.cursorPosition, t.slice(0, Math.max(0, f.maximumLength - f.text.length))) } } }
+  function paste(field, primary) {
+    if (paster.running) return
+    paster.target = field
+    paster.command = ["sh", "-c", "timeout 2 wl-paste -n " + (primary ? "-p " : "") + "-t text 2>/dev/null | head -c " + field.maximumLength]
+    paster.running = true
+  }
   function unlock(p) { if (!p || unlocker.running) return; unlockError = ""; pendingPassword = p; unlocker.running = true }
   Process { id: unlocker; command: [root.binDir + "dashlane-unlock"]; stdinEnabled: true
     onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
@@ -114,6 +129,7 @@ Panel {
 
       TextField {
         id: pw
+        maximumLength: 1024
         visible: root.needsUnlock
         width: parent.width
         password: true
@@ -121,9 +137,12 @@ Panel {
         placeholderText: unlocker.running ? "Unlocking…" : "Master password"
         foreground: root.fg
         font.family: root.fontFamily
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton | Qt.RightButton
+          onPressed: function (m) { parent.forceActiveFocus(); if (m.button === Qt.MiddleButton) root.paste(parent, true) } }
         Keys.onPressed: function (ev) {
           ev.accepted = true
-          if (ev.key === Qt.Key_Escape) root.close()
+          if (ev.matches(StandardKey.Paste)) root.paste(pw, false)
+          else if (ev.key === Qt.Key_Escape) root.close()
           else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
             if (ev.modifiers & Qt.ControlModifier) root.openApp(); else { root.unlock(text); text = "" } }
           else ev.accepted = false
@@ -132,6 +151,7 @@ Panel {
 
       TextField {
         id: search
+        maximumLength: 256
         visible: !root.needsUnlock
         width: parent.width
         placeholderText: loader.running && !root.entries.length ? "Loading…" : "Search"
@@ -139,10 +159,13 @@ Panel {
         foreground: root.fg
         font.family: root.fontFamily
         onTextChanged: root.cursor = 0
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton | Qt.RightButton
+          onPressed: function (m) { parent.forceActiveFocus(); if (m.button === Qt.MiddleButton) root.paste(parent, true) } }
         Keys.onPressed: function (ev) {
           var ctrl = ev.modifiers & Qt.ControlModifier
           ev.accepted = true
-          if (ev.key === Qt.Key_Escape) root.close()
+          if (ev.matches(StandardKey.Paste)) root.paste(search, false)
+          else if (ev.key === Qt.Key_Escape) root.close()
           else if (ev.key === Qt.Key_Down) root.cursor = Math.min(root.cursor + 1, root.filtered.length - 1)
           else if (ev.key === Qt.Key_Up) root.cursor = Math.max(root.cursor - 1, 0)
           else if (ctrl && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter)) root.openApp()   // before the plain ⏎ branch
