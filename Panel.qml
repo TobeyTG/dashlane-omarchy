@@ -79,6 +79,7 @@ Panel {
       var f = paster.target; paster.target = null
       if (!f || !f.visible || !f.enabled || !f.activeFocus) return
       var t = text.split(/\r?\n/)[0]
+      if (!t) return   // timed out or no text: keep the field (and its selection) as it was
       if (f.selectedText) f.remove(f.selectionStart, f.selectionEnd)
       f.insert(f.cursorPosition, t.slice(0, Math.max(0, f.maximumLength - f.text.length))) } } }
   function paste(field, primary) {
