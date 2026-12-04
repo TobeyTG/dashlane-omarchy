@@ -17,6 +17,6 @@
     "description": "Opens the Dashlane vault app",
     "category": "Apps",
     "allowMultiple": false,
-    "defaultSection": "center"
+    "defaultSection": "centerEnd"
   }
 }

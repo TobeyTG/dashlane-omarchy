@@ -1,7 +1,7 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Mini popup under the bar icon: search, ⏎ copies the password, ^L login, ^O OTP,
@@ -19,7 +19,7 @@ Panel {
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
   readonly property string binDir: pluginDir + "bin/"
   function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }   // shell-quote for bar.run()
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property var entries: []
@@ -153,9 +153,9 @@ Panel {
         }
       }
 
-      Text { visible: root.setupDone && idleCheck.exitCode !== 0; width: parent.width; wrapMode: Text.Wrap; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
+      Text { visible: root.setupDone && idleCheck.exitCode !== 0; width: parent.width; wrapMode: Text.Wrap; color: Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
         text: "Vault won't lock with the screen. Install hypridle: sudo pacman -S hypridle" }
-      Text { visible: !!root.unlockError; text: root.unlockError; color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
+      Text { visible: !!root.unlockError; text: root.unlockError; color: Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
       Button { visible: root.locked && !root.setupDone; text: "Finish setup"; onClicked: root.finishSetup() }
 
       Repeater {
@@ -164,11 +164,11 @@ Panel {
           required property var modelData
           required property int index
           width: column.width; height: Style.space(40); radius: Style.space(8)
-          color: index === root.cursor ? Style.selectedFillFor(root.fg, Color.accent) : (rowHover.hovered ? Style.hoverFillFor(root.fg, Color.accent) : "transparent")
+          color: index === root.cursor ? Style.selectedFillFor(root.fg, Commons.Color.accent) : (rowHover.hovered ? Style.hoverFillFor(root.fg, Commons.Color.accent) : "transparent")
           HoverHandler { id: rowHover; onHoveredChanged: if (hovered) root.cursor = index }
           TapHandler { onTapped: { root.cursor = index; root.copy("password") } }
           Row { anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(10); spacing: Style.space(10)
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "󰌾"; color: Color.accent; font.family: root.fontFamily; font.pixelSize: Style.font.caption + 2 }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: "󰌾"; color: Commons.Color.accent; font.family: root.fontFamily; font.pixelSize: Style.font.caption + 2 }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - Style.space(30); spacing: 0
               Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.name(modelData); color: root.fg; font.family: root.fontFamily; font.pixelSize: Style.font.caption + 2 }
               Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: [modelData.login || modelData.email, root.host(modelData)].filter(Boolean).join(" · "); color: Qt.darker(root.fg, 1.5); font.family: root.fontFamily; font.pixelSize: Style.font.caption } }
@@ -180,7 +180,7 @@ Panel {
       PanelSeparator { width: parent.width }
       Row { width: parent.width; spacing: Style.space(8)
         Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - openBtn.width - Style.space(8); elide: Text.ElideRight
-          text: root.toast || "⏎ password  ^L login  ^O otp  ^⏎ app"; color: root.toast ? Color.accent : Qt.darker(root.fg, 1.5); font.family: root.fontFamily; font.pixelSize: Style.font.caption }
+          text: root.toast || "⏎ password  ^L login  ^O otp  ^⏎ app"; color: root.toast ? Commons.Color.accent : Qt.darker(root.fg, 1.5); font.family: root.fontFamily; font.pixelSize: Style.font.caption }
         Button { id: openBtn; text: "Open app"; onClicked: root.openApp() }
       }
     }

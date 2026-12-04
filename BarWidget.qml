@@ -7,8 +7,9 @@ import qs.Ui
 BarWidget {
   id: root
   moduleName: "tobeytg.dashlane"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  // Vertical bar: span the bar's width, stack by the icon slot; horizontal: the reverse.
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? button.implicitHeight : root.barSize
 
   function injectPanel() {
     var t = panelLoader.item; if (!t) return
