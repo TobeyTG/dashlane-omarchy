@@ -13,11 +13,13 @@ report() {
 # In-flight work never outlives a lock. Unlocks and copies compare the lock epoch when they finish and
 # undo themselves (dashlane-unlock, dashlane-copy); bumped before and after, so one finishing while
 # dcli lock runs sees it too. An unlock that passed its check before the second bump marked the unlock
-# epoch first: then this locks again.
+# epoch first: then this locks again, bumped the same way, until no unlock landed during a round (bounded).
 rt=${XDG_RUNTIME_DIR:-$HOME/.cache}; epoch=$rt/dashlane-lock-epoch; bump() { date +%s%N > "$epoch" 2>/dev/null || true; }
-u=$(cat "$rt/dashlane-unlock-epoch" 2>/dev/null)
-bump; rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 || rc=1; bump
-[[ $(cat "$rt/dashlane-unlock-epoch" 2>/dev/null) == "$u" ]] || { rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 || rc=1; }
+u=$(cat "$rt/dashlane-unlock-epoch" 2>/dev/null); bump
+for _ in 1 2 3; do
+  rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 || rc=1; bump
+  v=$(cat "$rt/dashlane-unlock-epoch" 2>/dev/null); [[ $v == "$u" ]] && break; u=$v
+done
 pkill -f '^quickshell -p .*dashlane.qml' 2>/dev/null || true   # drop any revealed/loaded state
 if [[ ${1:-} == --vault-only ]]; then (( rc )) && { report; exit; }; exit 0; fi
 (( rc )) && report &   # never delay the screen lock on the report
