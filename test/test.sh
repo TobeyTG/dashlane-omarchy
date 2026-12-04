@@ -94,21 +94,6 @@ echo "session start lock ok"
 )
 echo "failed lock reported"
 
-# an unlock landing right after every successful relock round: after the last round, report decides from dcli status
-# shellcheck disable=SC2030,SC2031  # each block sets its own env in a subshell on purpose
-(
-  rt=$(mktemp -d); log=$(mktemp); vault=$(mktemp); mkdir "$rt/bin"
-  # shellcheck disable=SC2016  # expanded by the wrapper, not here
-  printf '#!/usr/bin/env bash\n"%s/test/fake/dcli" "$@"; s=$?\n[[ $1 == lock && -n ${UNLOCK_AFTER_LOCK:-} ]] && { echo unlocked > "$FAKE_VAULT"; date +%%s%%N > "$XDG_RUNTIME_DIR/dashlane-unlock-epoch"; }\nexit $s\n' "$PWD" > "$rt/bin/dcli"; chmod +x "$rt/bin/dcli"
-  export PATH="$rt/bin:$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt NOTIFY_LOG=$log FAKE_VAULT=$vault
-  UNLOCK_AFTER_LOCK=1 dashlane-lock --vault-only 2>/dev/null && { echo "FAIL: unlocks after every round exited 0 with the vault unlocked"; exit 1; }
-  grep -q 'Could not lock' "$log" || { echo "FAIL: unlocks after every round not alerted"; exit 1; }
-  : > "$log"; dashlane-lock --vault-only 2>/dev/null || { echo "FAIL: a plain lock reported failure"; exit 1; }
-  [[ ! -s $log ]] || { echo "FAIL: alert although the vault ended locked"; exit 1; }
-  rm -rf "${rt:?}"; rm -f "$log" "$vault"
-)
-echo "relock rounds bounded and reported"
-
 # icon templates use only Omarchy's icon colour roles (an unknown {{ key }} renders as nothing)
 bad=$(grep -ohE '\{\{ [a-z_]+ \}\}' assets/icons/*/*.svg.tpl | grep -vE '\{\{ icon_(main|main_end|shadow|paper|edge|body|mark|ink) \}\}' || true)
 [[ -z $bad ]] || { echo "FAIL: unknown icon colour roles: $bad"; exit 1; }
@@ -128,17 +113,21 @@ echo "locked-vault paths fail cleanly"
   printf 'right-pw\n' | dashlane-unlock || { echo "FAIL: password with newline did not unlock"; exit 1; }
   printf 'wrong' | dashlane-unlock && { echo "FAIL: wrong password unlocked"; exit 1; }
   dashlane-unlock </dev/null && { echo "FAIL: empty password unlocked"; exit 1; }
-  # a lock while the unlock runs wins: the unlock relocks and exits 4
-  # race tests: the fake dcli parks the held call (after the epoch was read) until the competing operation is done
+  # unlock and lock take turns. The fake dcli parks the held call until the test releases it.
   marked() { for _ in $(seq 1 100); do [[ -e $1 ]] && return; sleep 0.05; done; echo "FAIL: fake dcli never reached $1"; exit 1; }
+  # a lock while an unlock runs waits for it, then locks: the vault ends locked
   rt=$(mktemp -d); : > "$log"; rc=0
-  (marked "$rt/mark"; PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null; touch "$rt/mark.go") &
-  printf 'right-pw' | PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_HOLD=p dashlane-unlock || rc=$?; wait
-  [[ $rc == 4 && $(grep -c '^lock$' "$log") == 2 ]] || { echo "FAIL: unlock in flight survived a lock (rc $rc)"; exit 1; }
-  # an unlock that finishes while dcli lock runs (its check passes): the lock locks again
-  rm -f "$rt/mark" "$rt/mark.go"; : > "$log"; (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_HOLD=lock dashlane-lock --vault-only 2>/dev/null) &
-  marked "$rt/mark"; printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock || { echo "FAIL: unlock during a running lock failed"; exit 1; }; touch "$rt/mark.go"; wait
-  [[ $(grep -c '^lock$' "$log") == 2 ]] || { echo "FAIL: unlock that landed during dcli lock left the vault unlocked"; exit 1; }
+  printf 'right-pw' | XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_HOLD=p dashlane-unlock & u=$!
+  marked "$rt/mark"; (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) & l=$!
+  sleep 0.5; ! grep -q '^lock$' "$log" || { echo "FAIL: lock ran while an unlock was in flight"; exit 1; }   # a chance to go wrong
+  touch "$rt/mark.go"; wait $u || rc=$?; wait $l
+  [[ $rc == 0 && $(grep -v '^status' "$log" | tail -1) == lock ]] || { echo "FAIL: vault not locked after an unlock in flight (rc $rc)"; exit 1; }
+  # an unlock asked for while a lock runs never unlocks: exit 4
+  rm -f "$rt/mark" "$rt/mark.go"; : > "$log"; rc=0
+  (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_HOLD=lock dashlane-lock --vault-only 2>/dev/null) & l=$!
+  marked "$rt/mark"; (printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock) & u=$!
+  sleep 0.5; touch "$rt/mark.go"; wait $u || rc=$?; wait $l
+  if [[ $rc != 4 ]] || grep -q '^p ' "$log"; then echo "FAIL: unlock asked for during a lock unlocked (rc $rc)"; exit 1; fi
   rm -rf "${rt:?}"
   ! grep -q 'right-pw' "$log" || { echo "FAIL: master password in dcli argv"; exit 1; }
   rm -f "$log"
