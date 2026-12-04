@@ -49,6 +49,7 @@ printf '%s' "$secret" | tr -d '\n' | setsid wl-copy "${sensitive[@]}" -t text/pl
 # fallback clear: after 30s, wipe the clipboard if it still holds this secret (compared via stdin, not argv)
 # shellcheck disable=SC2016  # $s is expanded by the inner bash on purpose
 printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; [[ "$(wl-paste -n 2>/dev/null)" == "$s" ]] && wl-copy --clear' >/dev/null 2>&1 &
-# ...or while it published: clear it, but only while the clipboard still holds this secret (never a newer copy)
-relocked && { [[ "$(wl-paste -n 2>/dev/null || true)" != "${secret//$'\n'/}" ]] || wl-copy --clear; exit 3; }
+# ...or while it published: clear it unless the clipboard provably holds something else (a newer copy);
+# an unreadable clipboard is cleared too. Exit 3 either way: the UIs take their locked path.
+relocked && { { c=$(wl-paste -n 2>/dev/null) && [[ $c != "${secret//$'\n'/}" ]]; } || wl-copy --clear 2>/dev/null || true; exit 3; }
 notify "Copied $field" "$label"
