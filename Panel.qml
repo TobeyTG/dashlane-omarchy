@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
@@ -71,7 +72,8 @@ Panel {
   property string pendingPassword: ""
   onNeedsUnlockChanged: if (needsUnlock && opened) pw.forceActiveFocus(); else if (!needsUnlock && opened) search.forceActiveFocus()
   // Paste never reads the clipboard inside the shared shell: Qt's native paste reads the whole
-  // selection synchronously. A helper reads at most maximumLength bytes within 2s instead.
+  // selection synchronously. Paste keys and middle-click (the field's context menu is off) go to a
+  // helper that reads at most maximumLength bytes within 2s instead.
   Process { id: paster; property var target: null
     stdout: StdioCollector { onStreamFinished: {
       var f = paster.target; paster.target = null
@@ -137,8 +139,8 @@ Panel {
         placeholderText: unlocker.running ? "Unlocking…" : "Master password"
         foreground: root.fg
         font.family: root.fontFamily
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton | Qt.RightButton
-          onPressed: function (m) { parent.forceActiveFocus(); if (m.button === Qt.MiddleButton) root.paste(parent, true) } }
+        QQC.ContextMenu.menu: null   // Qt 6.9+ field menu: its Paste would bypass the bounded helper
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton; onPressed: { parent.forceActiveFocus(); root.paste(parent, true) } }
         Keys.onPressed: function (ev) {
           ev.accepted = true
           if (ev.matches(StandardKey.Paste)) root.paste(pw, false)
@@ -159,8 +161,8 @@ Panel {
         foreground: root.fg
         font.family: root.fontFamily
         onTextChanged: root.cursor = 0
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton | Qt.RightButton
-          onPressed: function (m) { parent.forceActiveFocus(); if (m.button === Qt.MiddleButton) root.paste(parent, true) } }
+        QQC.ContextMenu.menu: null   // Qt 6.9+ field menu: its Paste would bypass the bounded helper
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.MiddleButton; onPressed: { parent.forceActiveFocus(); root.paste(parent, true) } }
         Keys.onPressed: function (ev) {
           var ctrl = ev.modifiers & Qt.ControlModifier
           ev.accepted = true
