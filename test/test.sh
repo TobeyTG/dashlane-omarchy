@@ -94,6 +94,21 @@ echo "session start lock ok"
 )
 echo "failed lock reported"
 
+# an unlock landing right after every successful relock round: after the last round, report decides from dcli status
+# shellcheck disable=SC2030,SC2031  # each block sets its own env in a subshell on purpose
+(
+  rt=$(mktemp -d); log=$(mktemp); vault=$(mktemp); mkdir "$rt/bin"
+  # shellcheck disable=SC2016  # expanded by the wrapper, not here
+  printf '#!/usr/bin/env bash\n"%s/test/fake/dcli" "$@"; s=$?\n[[ $1 == lock && -n ${UNLOCK_AFTER_LOCK:-} ]] && { echo unlocked > "$FAKE_VAULT"; date +%%s%%N > "$XDG_RUNTIME_DIR/dashlane-unlock-epoch"; }\nexit $s\n' "$PWD" > "$rt/bin/dcli"; chmod +x "$rt/bin/dcli"
+  export PATH="$rt/bin:$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt NOTIFY_LOG=$log FAKE_VAULT=$vault
+  UNLOCK_AFTER_LOCK=1 dashlane-lock --vault-only 2>/dev/null && { echo "FAIL: unlocks after every round exited 0 with the vault unlocked"; exit 1; }
+  grep -q 'Could not lock' "$log" || { echo "FAIL: unlocks after every round not alerted"; exit 1; }
+  : > "$log"; dashlane-lock --vault-only 2>/dev/null || { echo "FAIL: a plain lock reported failure"; exit 1; }
+  [[ ! -s $log ]] || { echo "FAIL: alert although the vault ended locked"; exit 1; }
+  rm -rf "${rt:?}"; rm -f "$log" "$vault"
+)
+echo "relock rounds bounded and reported"
+
 # icon templates use only Omarchy's icon colour roles (an unknown {{ key }} renders as nothing)
 bad=$(grep -ohE '\{\{ [a-z_]+ \}\}' assets/icons/*/*.svg.tpl | grep -vE '\{\{ icon_(main|main_end|shadow|paper|edge|body|mark|ink) \}\}' || true)
 [[ -z $bad ]] || { echo "FAIL: unknown icon colour roles: $bad"; exit 1; }

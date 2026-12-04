@@ -16,9 +16,10 @@ report() {
 # epoch first: then this locks again, bumped the same way, until no unlock landed during a round (bounded).
 rt=${XDG_RUNTIME_DIR:-$HOME/.cache}; epoch=$rt/dashlane-lock-epoch; bump() { date +%s%N > "$epoch" 2>/dev/null || true; }
 u=$(cat "$rt/dashlane-unlock-epoch" 2>/dev/null); bump
-for _ in 1 2 3; do
+for round in 1 2 3; do
   rc=0; timeout 5 dcli lock </dev/null >/dev/null 2>&1 || rc=1; bump
   v=$(cat "$rt/dashlane-unlock-epoch" 2>/dev/null); [[ $v == "$u" ]] && break; u=$v
+  (( round < 3 )) || rc=1   # still unlocking after the last round: let report check dcli status and alert
 done
 pkill -f '^quickshell -p .*dashlane.qml' 2>/dev/null || true   # drop any revealed/loaded state
 if [[ ${1:-} == --vault-only ]]; then (( rc )) && { report; exit; }; exit 0; fi
