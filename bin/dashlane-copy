@@ -44,9 +44,12 @@ if [[ -z ${sensitive[*]} ]]; then   # warn once per session: the value will land
   [[ -e $mark ]] || { touch "$mark" 2>/dev/null; notify-send -a Dashlane -u normal "Dashlane" "wl-clipboard < 2.2.2: copied values are not hidden from clipboard history" 2>/dev/null || true; }
 fi
 relocked && exit 3   # a lock ran while this copy fetched: never publish after it
-printf '%s' "$secret" | tr -d '\n' | setsid wl-copy "${sensitive[@]}" -t text/plain
+# --foreground + &: we keep the server's pid, so undoing this copy withdraws only our own offer
+printf '%s' "$secret" | tr -d '\n' | setsid wl-copy --foreground "${sensitive[@]}" -t text/plain >/dev/null 2>&1 & server=$!
 # fallback clear: after 30s, wipe the clipboard if it still holds this secret (compared via stdin, not argv)
 # shellcheck disable=SC2016  # $s is expanded by the inner bash on purpose
 printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; [[ "$(wl-paste -n 2>/dev/null)" == "$s" ]] && wl-copy --clear' >/dev/null 2>&1 &
-relocked && { wl-copy --clear; exit 3; }   # ...or while it published
+# ...or while it published: withdraw our offer (the selection goes only if it is still ours); without
+# --sensitive a clipboard manager may have re-offered it, so also clear while it still holds this secret
+relocked && { kill "$server" 2>/dev/null || true; [[ "$(wl-paste -n 2>/dev/null)" != "${secret//$'\n'/}" ]] || wl-copy --clear; exit 3; }
 notify "Copied $field" "$label"

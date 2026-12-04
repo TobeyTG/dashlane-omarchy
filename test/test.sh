@@ -114,13 +114,15 @@ echo "locked-vault paths fail cleanly"
   printf 'wrong' | dashlane-unlock && { echo "FAIL: wrong password unlocked"; exit 1; }
   dashlane-unlock </dev/null && { echo "FAIL: empty password unlocked"; exit 1; }
   # a lock while the unlock runs wins: the unlock relocks and exits 4
+  # race tests sync on a marker the fake dcli touches once it is mid-call (after the epoch was read), not on timing
+  marked() { for _ in $(seq 1 100); do [[ -e $1 ]] && return; sleep 0.05; done; echo "FAIL: fake dcli never reached $1"; exit 1; }
   rt=$(mktemp -d); : > "$log"; rc=0
-  (sleep 0.5; PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) &
-  printf 'right-pw' | PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_P_DELAY=1 dashlane-unlock || rc=$?; wait
+  (marked "$rt/mark"; PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) &
+  printf 'right-pw' | PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_P_DELAY=1 dashlane-unlock || rc=$?; wait
   [[ $rc == 4 && $(grep -c '^lock$' "$log") == 2 ]] || { echo "FAIL: unlock in flight survived a lock (rc $rc)"; exit 1; }
   # an unlock that finishes while dcli lock runs (its check passes): the lock locks again
-  : > "$log"; (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_LOCK_DELAY=1 dashlane-lock --vault-only 2>/dev/null) &
-  sleep 0.4; printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock || { echo "FAIL: unlock during a running lock failed"; exit 1; }; wait
+  rm -f "$rt/mark"; : > "$log"; (PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_LOCK_DELAY=1 dashlane-lock --vault-only 2>/dev/null) &
+  marked "$rt/mark"; printf 'right-pw' | XDG_RUNTIME_DIR=$rt dashlane-unlock || { echo "FAIL: unlock during a running lock failed"; exit 1; }; wait
   [[ $(grep -c '^lock$' "$log") == 2 ]] || { echo "FAIL: unlock that landed during dcli lock left the vault unlocked"; exit 1; }
   rm -rf "${rt:?}"
   ! grep -q 'right-pw' "$log" || { echo "FAIL: master password in dcli argv"; exit 1; }
@@ -184,9 +186,12 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   echo "copy ok (secret only in clipboard, not in argv)"
   # a lock while the copy fetches: nothing reaches the clipboard, exit 3
   rt=$(mktemp -d); wl-copy --clear; rc=0
-  # shellcheck disable=SC2031  # PATH set for this one lock run only
-  (sleep 0.5; PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) &
-  XDG_RUNTIME_DIR=$rt FAKE_P_DELAY=1 dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?; wait
+  # shellcheck disable=SC2031  # PATH and XDG_RUNTIME_DIR are set per command here on purpose
+  ln -s "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$rt/"   # wl-copy still reaches the compositor: a publish would show
+  # shellcheck disable=SC2031
+  (for _ in $(seq 1 100); do [[ -e $rt/mark ]] && break; sleep 0.05; done   # the fake dcli is mid-fetch
+   PATH="$PWD/test/fake/lockwatch:$PATH" XDG_RUNTIME_DIR=$rt dashlane-lock --vault-only 2>/dev/null) &
+  XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_P_DELAY=1 dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?; wait
   [[ $rc == 3 ]] || { echo "FAIL: copy in flight exited $rc after a lock, not 3"; exit 1; }
   sleep 0.3; [[ "$(wl-paste -n 2>/dev/null || true)" != *x-secret* ]] || { echo "FAIL: copy in flight published after a lock"; exit 1; }
   rm -rf "${rt:?}"; echo "lock beats in-flight copy"
