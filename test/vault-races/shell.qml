@@ -43,6 +43,19 @@ ShellRoot {
       [100, function () { Vault.toggleOtp() }],
       [100, function () { Vault.toggleOtp() }],
       [4000, function () { check("OTP shown after show/hide/show", Vault.otpShown && Vault.otpCode === "otp-of-A") }],
+      // B's password and note both queued behind A's slow fetch: both appear
+      [0, function () { Vault.closeSidebar(); Vault.reveal(e("A")) }],
+      [100, function () { Vault.select(e("B"), true); Vault.togglePassword(); Vault.toggleNote() }],
+      [3000, function () { check("queued password and note both shown", Vault.shownPassword === "password-of-B" && Vault.noteText === "note-of-B") }],
+      // password and OTP restarts that land together both survive
+      [0, function () { Vault.closeSidebar(); Vault.reveal(e("A")); Vault.toggleOtp() }],
+      [100, function () { Vault.select(e("B"), true); Vault.togglePassword(); Vault.toggleOtp() }],
+      [3000, function () { check("queued password and OTP both shown", Vault.shownPassword === "password-of-B" && Vault.otpCode === "otp-of-B") }],
+      // a queued reveal is dropped when the selection moves on before it starts
+      [0, function () { Vault.closeSidebar(); Vault.reveal(e("A")) }],
+      [100, function () { Vault.select(e("B"), true); Vault.togglePassword() }],
+      [100, function () { Vault.select(e("A"), true) }],
+      [3000, function () { check("queued reveal dropped after selection change", Vault.shownPassword === "" && !Vault.fetching) }],
       // locking drops a late result
       [0, function () { Vault.select(e("A"), true); Vault.togglePassword() }],
       [100, function () { Vault.lockedNow() }],
