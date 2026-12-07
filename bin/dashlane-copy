@@ -7,7 +7,7 @@
 # ever travels through pipes (never argv, never disk), but it does live in this shell's memory and
 # in the detached helper that clears the clipboard after 30s. --sensitive keeps it out of clipboard
 # history (Omarchy honours the hint). Vault locked → exit 3; the app and popup then show their
-# password field, and without --quiet (menu, CLI) the app opens to unlock. A lock during the copy → exit 3, nothing left on the clipboard.
+# password field, and without --quiet (menu, CLI) the app opens to unlock. A lock during the copy → exit 3 and the value withdrawn; a clipboard that refuses → critical notification.
 set -euo pipefail
 export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where install.sh puts dcli; callers (shell, hypridle) may lack it
 [[ $# -ge 1 ]] || { echo "usage: dashlane-copy [--quiet] <id> [password|login|email|otp] [label] | --stdin <field> [label]" >&2; exit 2; }
@@ -55,5 +55,6 @@ printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; {
 # is the only proof). Every step is time-bounded; up to 3 clears, each checked by the next read (the 30s helper is
 # the last resort). Exit 3 either way: the UIs take their locked path.
 held() { ! { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "${secret//$'\n'/}" ]]; }; }
-relocked && { for _ in 1 2 3; do held || break; timeout -k 1 2 wl-copy --clear 2>/dev/null || true; done; exit 3; }
+relocked && { for _ in 1 2 3; do held || break; timeout -k 1 2 wl-copy --clear 2>/dev/null || true; done
+  ! held || timeout -k 1 5 notify-send -a Dashlane -u critical "Dashlane" "Could not clear the clipboard — clear it now" 2>/dev/null || true; exit 3; }
 notify "Copied $field" "$label"
