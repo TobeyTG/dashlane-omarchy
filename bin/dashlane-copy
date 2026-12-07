@@ -52,6 +52,8 @@ printf '%s' "$secret" | tr -d '\n' | setsid wl-copy "${sensitive[@]}" -t text/pl
 printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "$s" ]]; } || timeout -k 1 2 wl-copy --clear' >/dev/null 2>&1 &
 # ...or while it published: clear it unless the clipboard provably holds something else (a newer copy);
 # an unreadable or unresponsive clipboard is cleared too (Wayland can't say who owns the selection: its content
-# is the only proof). Both steps are time-bounded. Exit 3 either way: the UIs take their locked path.
-relocked && { { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "${secret//$'\n'/}" ]]; } || timeout -k 1 2 wl-copy --clear 2>/dev/null || true; exit 3; }
+# is the only proof). Every step is time-bounded; up to 3 clears, each checked by the next read (the 30s helper is
+# the last resort). Exit 3 either way: the UIs take their locked path.
+held() { ! { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "${secret//$'\n'/}" ]]; }; }
+relocked && { for _ in 1 2 3; do held || break; timeout -k 1 2 wl-copy --clear 2>/dev/null || true; done; exit 3; }
 notify "Copied $field" "$label"
