@@ -46,9 +46,10 @@ fi
 relocked && exit 3   # a lock ran while this copy fetched: never publish after it
 # wl-copy returns once the selection is set (its server forks after), and fails loudly under set -e
 printf '%s' "$secret" | tr -d '\n' | setsid wl-copy "${sensitive[@]}" -t text/plain
-# fallback clear: after 30s, wipe the clipboard if it still holds this secret (compared via stdin, not argv)
+# fallback clear: after 30s, wipe the clipboard unless it provably holds something else (compared via stdin,
+# not argv); an unreadable or unresponsive one is wiped too. Also the retry for a failed withdrawal below.
 # shellcheck disable=SC2016  # $s is expanded by the inner bash on purpose
-printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; [[ "$(timeout -k 1 2 wl-paste -n 2>/dev/null)" == "$s" ]] && timeout -k 1 2 wl-copy --clear' >/dev/null 2>&1 &
+printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "$s" ]]; } || timeout -k 1 2 wl-copy --clear' >/dev/null 2>&1 &
 # ...or while it published: clear it unless the clipboard provably holds something else (a newer copy);
 # an unreadable or unresponsive clipboard is cleared too (Wayland can't say who owns the selection: its content
 # is the only proof). Both steps are time-bounded. Exit 3 either way: the UIs take their locked path.
