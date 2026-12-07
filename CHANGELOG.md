@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.2...v0.4.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **security:** no unlock on a locked screen, kill hung calls ([#22](https://github.com/TobeyTG/dashlane-omarchy/issues/22)) ([216a61f](https://github.com/TobeyTG/dashlane-omarchy/commit/216a61ff4f75ad961bd1981ce8b467942dd890af))
+
 ## [0.4.2](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.1...v0.4.2) (2026-12-04)
 
 

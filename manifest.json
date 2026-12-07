@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "tobeytg.dashlane",
   "name": "Dashlane",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "author": "TobeyTG",
   "license": "MIT",
   "description": "Dashlane vault for Omarchy: bar popup, full app, menu — on the official dcli",
