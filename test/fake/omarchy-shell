@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# omarchy-shell stand-in: only `lock isLocked`; FAKE_SCREEN_LOCKED=true plays a locked screen
+[[ $* == "lock isLocked" ]] && echo "${FAKE_SCREEN_LOCKED:-false}"
