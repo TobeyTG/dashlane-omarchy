@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.3...v0.4.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **security:** unlock only on a confirmed unlocked screen ([#24](https://github.com/TobeyTG/dashlane-omarchy/issues/24)) ([9a00232](https://github.com/TobeyTG/dashlane-omarchy/commit/9a00232cbe5a89d6138df13594fa9195e6e0fe43))
+
 ## [0.4.3](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.2...v0.4.3) (2026-12-07)
 
 
