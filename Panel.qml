@@ -92,7 +92,7 @@ Panel {
   function paste(field, primary) {
     if (paster.running) return
     paster.target = field; paster.gen = root.pasteGen; paster.stateAt = root.fieldState(field)
-    paster.command = ["bash", "-c", 'timeout 2 wl-paste -n ' + (primary ? "-p " : "") + '-t text 2>/dev/null | head -c "$1"; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || [ "$s" = 141 ]', "bash", String(field.maximumLength)]
+    paster.command = ["bash", "-c", 'timeout -k 1 2 wl-paste -n ' + (primary ? "-p " : "") + '-t text 2>/dev/null | head -c "$1"; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || [ "$s" = 141 ]', "bash", String(field.maximumLength)]
     paster.running = true
   }
   function unlock(p) { if (!p || unlocker.running) return; unlockError = ""; pendingPassword = p; unlocker.running = true }

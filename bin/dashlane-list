@@ -7,7 +7,7 @@ export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: where ins
 max_bytes=${DASHLANE_MAX_BYTES:-8388608}
 max_items=${DASHLANE_MAX_ITEMS:-5000}
 max_len=${DASHLANE_MAX_FIELD:-512}
-src() { if [[ -n ${DASHLANE_JSON:-} ]]; then cat "$DASHLANE_JSON"; else timeout 20 dcli p -o json </dev/null; fi; }  # DASHLANE_JSON = fixture for tests
+src() { if [[ -n ${DASHLANE_JSON:-} ]]; then cat "$DASHLANE_JSON"; else timeout -k 2 20 dcli p -o json </dev/null; fi; }  # DASHLANE_JSON = fixture for tests
 raw=$(src | head -c $((max_bytes + 1)))
 (( $(printf %s "$raw" | wc -c) <= max_bytes )) || { echo "vault output larger than $max_bytes bytes — refusing" >&2; exit 1; }
 jq --argjson n "$max_items" --argjson l "$max_len" '

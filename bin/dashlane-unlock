@@ -8,6 +8,9 @@ IFS= read -r -n 1024 pw || [[ -n $pw ]] || exit 1
 # Takes turns with the vault lock: a lock running now finishes first, one asked for now waits for this.
 exec 9>"$rt/dashlane-vault.lock" 2>/dev/null || exec 9>/dev/null
 flock -w 40 9 || exit 4
-[[ $(cat "$epoch" 2>/dev/null) == "$e" ]] || exit 4
+# Never while the screen is locked: an unlock asked for just after a lock finished would see no bump.
+# Omarchy's shell counts a lock as soon as it's requested. No shell or an old one: no answer, the epoch alone decides.
+[[ $(timeout -k 1 2 omarchy-shell lock isLocked 2>/dev/null 9>&-) != true ]] || exit 4
+[[ $(cat "$epoch" 2>/dev/null) == "$e" ]] || exit 4   # last, right before dcli: a lock asked for during the probe counts
 DASHLANE_MASTER_PASSWORD=$pw timeout -k 2 30 dcli p -o json </dev/null >/dev/null 2>&1 9>&- || exit
 pkill -USR1 -f 'bin/dashlane-lock-watch$' 2>/dev/null || true   # bar icon + popup learn it now, not in 30s

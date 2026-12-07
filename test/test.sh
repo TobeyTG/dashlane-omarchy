@@ -113,6 +113,9 @@ echo "locked-vault paths fail cleanly"
   printf 'right-pw\n' | dashlane-unlock || { echo "FAIL: password with newline did not unlock"; exit 1; }
   printf 'wrong' | dashlane-unlock && { echo "FAIL: wrong password unlocked"; exit 1; }
   dashlane-unlock </dev/null && { echo "FAIL: empty password unlocked"; exit 1; }
+  # never while the screen is locked, even with no lock run since it was asked for: exit 4, dcli never asked
+  : > "$log"; rc=0; printf 'right-pw' | FAKE_SCREEN_LOCKED=true dashlane-unlock || rc=$?
+  if [[ $rc != 4 ]] || grep -q '^p ' "$log"; then echo "FAIL: unlocked while the screen was locked (rc $rc)"; exit 1; fi
   # unlock and lock take turns. The fake dcli parks the held call until the test releases it.
   marked() { for _ in $(seq 1 100); do [[ -e $1 ]] && return; sleep 0.05; done; echo "FAIL: fake dcli never reached $1"; exit 1; }
   # a lock while an unlock runs waits for it, then locks: the vault ends locked
