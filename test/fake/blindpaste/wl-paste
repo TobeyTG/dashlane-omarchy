@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# wl-paste stand-in: a clipboard that never answers a read
+exit 1
