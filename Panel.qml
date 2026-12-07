@@ -100,7 +100,7 @@ Panel {
     onStarted: { write(root.pendingPassword); root.pendingPassword = ""; stdinEnabled = false }
     onExited: function (code) { stdinEnabled = true
       if (code === 0) { root.unlockError = ""; if (root.hostWidget) root.hostWidget.vaultLocked = false; root.refresh() }
-      else root.unlockError = code === 4 ? "Locked again meanwhile — try again" : "Wrong password" } }
+      else root.unlockError = code === 4 ? "Locked again meanwhile — try again" : code === 5 ? "Couldn't confirm the screen is unlocked" : "Wrong password" } }
 
   Process { id: loader; property int gen: 0; command: [root.binDir + "dashlane-list"]
     onStarted: gen = root.lockGen   // per process: a replacement starts only after the old one exits

@@ -46,15 +46,18 @@ fi
 relocked && exit 3   # a lock ran while this copy fetched: never publish after it
 # wl-copy returns once the selection is set (its server forks after), and fails loudly under set -e
 printf '%s' "$secret" | tr -d '\n' | setsid wl-copy "${sensitive[@]}" -t text/plain
-# fallback clear: after 30s, wipe the clipboard unless it provably holds something else (compared via stdin,
-# not argv); an unreadable or unresponsive one is wiped too. Also the retry for a failed withdrawal below.
+# Clears only what provably is this copy: Wayland can't say who owns the selection, its content is the only
+# proof. An unreadable or unresponsive clipboard is never cleared (it may hold something newer): the user is told.
+# fallback clear: after 30s, wipe the clipboard if it still holds this secret (compared via stdin, not argv)
 # shellcheck disable=SC2016  # $s is expanded by the inner bash on purpose
-printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30; { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "$s" ]]; } || timeout -k 1 2 wl-copy --clear' >/dev/null 2>&1 &
-# ...or while it published: clear it unless the clipboard provably holds something else (a newer copy);
-# an unreadable or unresponsive clipboard is cleared too (Wayland can't say who owns the selection: its content
-# is the only proof). Every step is time-bounded; up to 3 clears, each checked by the next read (the 30s helper is
-# the last resort). Exit 3 either way: the UIs take their locked path.
-held() { ! { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) && [[ $c != "${secret//$'\n'/}" ]]; }; }
-relocked && { for _ in 1 2 3; do held || break; timeout -k 1 2 wl-copy --clear 2>/dev/null || true; done
-  ! held || timeout -k 1 5 notify-send -a Dashlane -u critical "Dashlane" "Could not clear the clipboard — clear it now" 2>/dev/null || true; exit 3; }
+printf '%s' "$secret" | tr -d '\n' | setsid bash -c 'IFS= read -r s; sleep 30
+  if c=$(timeout -k 1 2 wl-paste -n 2>/dev/null); then [[ $c != "$s" ]] || timeout -k 1 2 wl-copy --clear
+  else timeout -k 1 5 notify-send -a Dashlane -u critical Dashlane "Could not check the clipboard — clear it if it still holds a password"; fi' >/dev/null 2>&1 &
+# ...or while it published: withdraw it. Up to 3 time-bounded rounds: a read showing this secret → clear, then
+# read again; something else → done; no answer → read again, never clear. Not confirmed gone → the user is told.
+# Exit 3 either way: the UIs take their locked path.
+mine() { c=$(timeout -k 1 2 wl-paste -n 2>/dev/null) || return 2; [[ $c == "${secret//$'\n'/}" ]]; }   # 0 ours, 1 other, 2 unknown
+relocked && { r=2; for _ in 1 2 3; do r=0; mine || r=$?; (( r == 1 )) && break; (( r == 2 )) || timeout -k 1 2 wl-copy --clear 2>/dev/null || true; done
+  (( r == 1 )) || { r=0; mine || r=$?; }
+  (( r == 1 )) || timeout -k 1 5 notify-send -a Dashlane -u critical "Dashlane" "Could not clear the clipboard — clear it now" 2>/dev/null || true; exit 3; }
 notify "Copied $field" "$label"

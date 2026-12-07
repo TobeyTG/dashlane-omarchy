@@ -116,6 +116,9 @@ echo "locked-vault paths fail cleanly"
   # never while the screen is locked, even with no lock run since it was asked for: exit 4, dcli never asked
   : > "$log"; rc=0; printf 'right-pw' | FAKE_SCREEN_LOCKED=true dashlane-unlock || rc=$?
   if [[ $rc != 4 ]] || grep -q '^p ' "$log"; then echo "FAIL: unlocked while the screen was locked (rc $rc)"; exit 1; fi
+  # ...and not when the shell can't say (down, hung, too old): exit 5
+  : > "$log"; rc=0; printf 'right-pw' | FAKE_SCREEN_LOCKED=garbage dashlane-unlock || rc=$?
+  if [[ $rc != 5 ]] || grep -q '^p ' "$log"; then echo "FAIL: unlocked without a confirmed unlocked screen (rc $rc)"; exit 1; fi
   # unlock and lock take turns. The fake dcli parks the held call until the test releases it.
   marked() { for _ in $(seq 1 100); do [[ -e $1 ]] && return; sleep 0.05; done; echo "FAIL: fake dcli never reached $1"; exit 1; }
   # a lock while an unlock runs waits for it, then locks: the vault ends locked
@@ -208,7 +211,22 @@ if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
   XDG_RUNTIME_DIR=$rt FAKE_MARK=$rt/mark FAKE_HOLD=p dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?; wait
   [[ $rc == 3 ]] || { echo "FAIL: copy in flight exited $rc after a lock, not 3"; exit 1; }
   sleep 0.3; [[ "$(wl-paste -n 2>/dev/null || true)" != *x-secret* ]] || { echo "FAIL: copy in flight published after a lock"; exit 1; }
-  rm -rf "${rt:?}"; echo "lock beats in-flight copy"
+  # a lock landing right after the publish: the copy withdraws its own value, exit 3
+  rt=$(mktemp -d); wl-copy --clear; rc=0
+  # shellcheck disable=SC2031
+  ln -s "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$rt/"
+  # shellcheck disable=SC2031
+  PATH="$PWD/test/fake/withdraw:$PATH" XDG_RUNTIME_DIR=$rt dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?
+  [[ $rc == 3 ]] || { echo "FAIL: copy published before a lock exited $rc, not 3"; exit 1; }
+  sleep 0.3; [[ "$(wl-paste -n 2>/dev/null || true)" != *x-secret* ]] || { echo "FAIL: copy not withdrawn after a lock"; exit 1; }
+  # ...but a clipboard that can't be read is never cleared (it may hold something newer): the user is told
+  : > "$rt/notify"; rc=0
+  # shellcheck disable=SC2031
+  PATH="$PWD/test/fake/withdraw:$PWD/test/fake/blindpaste:$PATH" XDG_RUNTIME_DIR=$rt NOTIFY_LOG=$rt/notify dashlane-copy --quiet aaa password >/dev/null 2>&1 || rc=$?
+  [[ $rc == 3 ]] || { echo "FAIL: blind withdrawal exited $rc, not 3"; exit 1; }
+  clip_is x-secret-aaa || { echo "FAIL: an unreadable clipboard was cleared"; exit 1; }
+  grep -q 'Could not clear the clipboard' "$rt/notify" || { echo "FAIL: failed withdrawal not reported"; exit 1; }
+  wl-copy --clear; rm -rf "${rt:?}"; echo "lock beats in-flight copy"
   printf 'x-secret-stdin' | dashlane-copy --quiet --stdin password >/dev/null 2>&1
   clip_is x-secret-stdin || { echo "FAIL: stdin copy"; exit 1; }
   echo "stdin copy ok"

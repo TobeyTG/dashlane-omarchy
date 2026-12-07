@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# wl-copy stand-in for the withdrawal tests: publishes through the real one, then plays a lock landing
+# right after (bumps the epoch) so dashlane-copy's final check sees it
+real=$(PATH=${PATH#*/test/fake/withdraw:} command -v wl-copy)
+"$real" "$@"; rc=$?
+[[ $* == *-t* ]] && date +%s%N > "$XDG_RUNTIME_DIR/dashlane-lock-epoch"
+exit $rc
