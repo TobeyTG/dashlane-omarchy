@@ -14,7 +14,7 @@ general {
 CONF
 # dcli status costs ~0.6s: check every 30s and on USR1 (sent after lock/unlock). The file lets the app skip its own check.
 state=${XDG_RUNTIME_DIR}/dashlane-vault-state
-sure=''   # set only when this probe's dcli status said "Locked: yes"
+sure=''   # set only when this probe's dcli status said "Locked: yes" (any case)
 vault_state() { local s v; sure=''; s=$(timeout -k 2 5 dcli status </dev/null 2>/dev/null) || return 0
   grep -qiE '^Locked:[[:space:]]*yes[[:space:]]*$' <<<"$s" && sure=1
   grep -qiE '^Locked:[[:space:]]*no[[:space:]]*$' <<<"$s" && v=unlocked || v=locked; echo "$v" > "$state"; echo "$v"; }
