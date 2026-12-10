@@ -5,7 +5,7 @@ export PATH="$PATH:$HOME/.local/bin"   # fallback only, never shadows: hypridle 
 # A failed lock is loud: the vault stays unlocked. DASHLANE_LOCK_QUIET: the session-start retry loop in dashlane-lock-watch.
 report() {
   # dcli lock on an already-locked vault prompts for the master password and fails: not a failure
-  timeout -k 2 5 dcli status </dev/null 2>/dev/null | grep -q '^Locked: yes' && return 0
+  timeout -k 2 5 dcli status </dev/null 2>/dev/null | grep -qiE '^Locked:[[:space:]]*yes[[:space:]]*$' && return 0
   echo "dashlane-lock: dcli lock failed — the vault is still unlocked" >&2
   [[ -n ${DASHLANE_LOCK_QUIET:-} ]] || timeout -k 2 5 notify-send -a Dashlane -u critical "Dashlane" "Could not lock the vault — it is still unlocked" 2>/dev/null
   return 1

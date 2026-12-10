@@ -77,6 +77,13 @@ echo "lock watcher ok"
   echo locked > "$d/dashlane-vault-state"   # stale, from a watcher killed hard; now dcli status fails too
   FAKE_LOCK_FAIL=1 FAKE_STATUS_FAIL=1 HYPRLAND_INSTANCE_SIGNATURE=failing PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
   [[ ! -e $d/dashlane-session-failing ]] || { echo "FAIL: session marked done from a stale state file"; exit 1; }
+  # dcli >= 6.2649 prints Title Case ("Locked: Yes" / "Locked: No"): must still mark the session locked and report unlocked
+  rm -f "$FAKE_VAULT"
+  FAKE_STATUS_TITLE_CASE=1 HYPRLAND_INSTANCE_SIGNATURE=titlecase PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
+  [[ -e $d/dashlane-session-titlecase ]] || { echo "FAIL: Title Case 'Locked: Yes' did not mark the session locked"; exit 1; }
+  echo unlocked > "$FAKE_VAULT"
+  FAKE_STATUS_TITLE_CASE=1 HYPRLAND_INSTANCE_SIGNATURE=titlecase PATH="$PWD/test/fake/lockwatch:$PATH" dashlane-lock-watch > "$d/out" & w=$!; sleep 1.5; kill $w; wait $w 2>/dev/null || true
+  [[ $(tail -1 "$d/out") == unlocked ]] || { echo "FAIL: Title Case 'Locked: No' not reported as unlocked"; exit 1; }
 )
 echo "session start lock ok"
 
@@ -90,6 +97,8 @@ echo "session start lock ok"
   [[ ! -s $log ]] || { echo "FAIL: quiet lock still notified"; exit 1; }
   rm -f "$FAKE_VAULT"; unset FAKE_LOCK_FAIL FAKE_VAULT; DCLI_LOCKED=1 dashlane-lock --vault-only 2>/dev/null || { echo "FAIL: already-locked vault reported as a failed lock"; exit 1; }
   [[ ! -s $log ]] || { echo "FAIL: already-locked vault notified"; exit 1; }
+  DCLI_LOCKED=1 FAKE_STATUS_TITLE_CASE=1 dashlane-lock --vault-only 2>/dev/null || { echo "FAIL: Title Case already-locked vault reported as a failed lock"; exit 1; }
+  [[ ! -s $log ]] || { echo "FAIL: Title Case already-locked vault notified"; exit 1; }
   rm -f "$log"
 )
 echo "failed lock reported"
