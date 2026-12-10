@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.5](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.4...v0.4.5) (2026-12-10)
+
+
+### Bug Fixes
+
+* **cli:** match dcli status Locked line case-insensitively ([#26](https://github.com/TobeyTG/dashlane-omarchy/issues/26)) ([58d1c64](https://github.com/TobeyTG/dashlane-omarchy/commit/58d1c64a06cfa677ff9e68a64a81f277355e671e))
+
 ## [0.4.4](https://github.com/TobeyTG/dashlane-omarchy/compare/v0.4.3...v0.4.4) (2026-12-07)
 
 
